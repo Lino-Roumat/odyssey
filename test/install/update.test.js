@@ -17,7 +17,16 @@ const PORT = 29229
 const setup = (folder, v) => path.join(ROOT, 'dist', folder, `Odyssey-Setup-${v}.exe`)
 const powershell = (command) => execFileSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8' }).trim()
 const running = () => powershell('@(Get-Process Odyssey -ErrorAction SilentlyContinue).Count') !== '0'
-const installed = (file) => powershell(`(Get-Item '${file}').VersionInfo.ProductVersion`)
+const stop = async () => {
+  powershell('Get-Process Odyssey -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue')
+  await until('the end of the program', () => !running(), 20000)
+}
+// Windows writes 0.2.0 as 0.2.0.0
+const installed = (file) => powershell(`(Get-Item '${file}').VersionInfo.ProductVersion`).replace(/^(\d+\.\d+\.\d+)\.0$/, '$1')
+// a later installer has to find these two again, so they must not change
+const LISTED = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\5aa052ba-f6e2-5f56-9f28-dbcb9d600b59'
+const listed = () => powershell(`(Get-ItemProperty '${LISTED}').DisplayVersion`)
+const DATA = path.join(process.env.APPDATA ?? '', 'Odyssey', 'data')
 
 function serve (folder) {
   const asked = []
@@ -39,6 +48,7 @@ async function settings (file) {
   const page = (name) => until(name, () => cdp.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes(name)), 20000)
   const frame = await page('ui/frame.html')
   const panel = await page('ui/panel.html')
+  for (const p of [frame, panel]) p.setDefaultTimeout(5000)
   await until('the menu', async () => {
     if (!await panel.locator('.panel').count()) await frame.locator('.bar [aria-expanded]').first().click()
     return panel.getByText('Settings', { exact: true }).count()
@@ -46,7 +56,7 @@ async function settings (file) {
   await panel.getByText('Settings', { exact: true }).click()
   const row = panel.locator('.settings .row').last()
   await until('the row about updates', () => row.count())
-  return { cdp, row, text: () => row.locator('.words').innerText(), button: row.locator('button') }
+  return { cdp, panel, text: () => row.locator('.words').innerText(), button: row.locator('button') }
 }
 
 test('the installed program updates itself with the button in the settings', { skip: !process.env.CI || process.platform !== 'win32', timeout: 600000 }, async () => {
@@ -55,6 +65,7 @@ test('the installed program updates itself with the button in the settings', { s
   try {
     execFileSync(setup('', version), ['/S'])
     assert.equal(installed(file), version)
+    assert.equal(listed(), version)
     // the same program, but it asks this computer instead of GitHub
     const source = path.join(path.dirname(file), 'resources', 'app-update.yml')
     assert.match(fs.readFileSync(source, 'utf8'), /provider: github/)
@@ -65,11 +76,11 @@ test('the installed program updates itself with the button in the settings', { s
     await b.button.click()
     await until('the problem without a connection', async () => (await b.text()).includes('did not work'), 30000)
     await b.cdp.close()
-    execFileSync('taskkill', ['/F', '/T', '/IM', 'Odyssey.exe'])
-    await until('the end of the program', () => !running(), 20000)
+    await stop()
 
     fs.writeFileSync(source, `provider: generic\nurl: ${at}\nupdaterCacheDirName: odyssey-updater\n`)
     b = await settings(file)
+    await b.panel.getByText('Dark', { exact: true }).click()
     await b.button.click()
     await until('the new version', async () => (await b.text()).includes(`Version ${NEXT} is ready`), 180000)
     assert.ok(asked.includes('latest.yml'))
@@ -79,14 +90,16 @@ test('the installed program updates itself with the button in the settings', { s
     await until('the program, open again by itself', running, 60000)
 
     await wait(3000)
-    execFileSync('taskkill', ['/F', '/T', '/IM', 'Odyssey.exe'])
-    await until('the end of the program', () => !running(), 20000)
+    await stop()
     b = await settings(file)
     assert.match(await b.text(), new RegExp(`Odyssey ${NEXT}`))
+    assert.equal(listed(), NEXT)
+    assert.equal(await b.panel.getByText('Dark', { exact: true }).getAttribute('aria-pressed'), 'true')
+    assert.equal(JSON.parse(fs.readFileSync(path.join(DATA, 'settings.json'), 'utf8')).theme, 'dark')
     await b.cdp.close()
   } finally {
     server.closeAllConnections()
     server.close()
-    if (running()) execFileSync('taskkill', ['/F', '/T', '/IM', 'Odyssey.exe'])
+    await stop()
   }
 })

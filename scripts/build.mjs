@@ -12,7 +12,9 @@ import { pack, readZip, unpack, writeZip } from './zip.mjs'
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const at = (...parts) => path.join(ROOT, ...parts)
 const engine = JSON.parse(fs.readFileSync(at('engine', 'engine.json')))
-const { version } = JSON.parse(fs.readFileSync(at('package.json')))
+/** The update test makes one more build, with a high number and in a folder of its own. */
+export const version = process.env.ODYSSEY_VERSION ?? JSON.parse(fs.readFileSync(at('package.json'))).version
+export const DIST = process.env.ODYSSEY_VERSION ? at('dist', version) : at('dist')
 
 /** What Firefox brings that Odyssey does not use: its own updater, its installer and uninstaller, its reports to Mozilla. */
 const LEFT_OUT = [
@@ -95,7 +97,7 @@ function dressArchive (bytes) {
 
 export async function build (platform) {
   const from = await engineFiles(platform)
-  const to = at('dist', platform, 'Odyssey')
+  const to = path.join(DIST, platform, 'Odyssey')
   fs.rmSync(to, { recursive: true, force: true })
   fs.cpSync(from, to, { recursive: true })
   for (const name of LEFT_OUT) fs.rmSync(path.join(to, name), { recursive: true, force: true })

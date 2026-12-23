@@ -220,7 +220,7 @@ export const Odyssey = {
     program.initWithPath(this.installer)
     const run = Cc['@mozilla.org/process/util;1'].createInstance(Ci.nsIProcess)
     run.init(program)
-    const words = ['/S', '--updated', '--force-run']
+    const words = ['--updated', '--force-run']
     run.runwAsync(words, words.length)
     Services.startup.quit(Ci.nsIAppStartup.eForceQuit)
   }

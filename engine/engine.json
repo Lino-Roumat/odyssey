@@ -12,5 +12,11 @@
     "url": "https://conda.anaconda.org/conda-forge/linux-64/firefox-153.9.0esr-hee9eb32_0.conda",
     "sha256": "74202184e5b762751e8cd4b6d4da8611068dfd67af928a867f7bae693d3c60c6",
     "folder": "bin/FirefoxApp"
+  },
+  "adblocker": {
+    "id": "uBlock0@raymondhill.net",
+    "version": "1.78.0",
+    "url": "https://addons.mozilla.org/firefox/downloads/file/5440433/ublock_origin-1.78.0.xpi",
+    "sha256": "47351e2b1a14e7843153a2b8a7dc16d58b9152348abbf81562b631c818d06c2d"
   }
 }

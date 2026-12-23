@@ -445,6 +445,6 @@ function start () {
   })
 }
 
-window.odyssey = { update, openWaitingTabs }
+window.odyssey = { update, open: openPanel, openWaitingTabs }
 if (window.gBrowser) start()
 else window.addEventListener('DOMContentLoaded', start, { once: true })

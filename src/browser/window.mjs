@@ -21,12 +21,18 @@ const tabIds = new WeakMap()
 let nextTab = 1
 const idOf = (tab) => { if (!tabIds.has(tab)) tabIds.set(tab, nextTab++); return tabIds.get(tab) }
 const tabOf = (id) => gBrowser.tabs.find((t) => idOf(t) === id)
+/** The address of a tab that is being filled with what it had the last time. */
+const comingBack = (tab) => {
+  if (!SessionStore.isTabRestoring(tab)) return ''
+  const { entries = [], index = entries.length } = JSON.parse(SessionStore.getTabState(tab))
+  return entries[index - 1]?.url ?? ''
+}
 const addressOf = (tab) => {
   const url = tab.linkedBrowser.currentURI?.spec ?? ''
   if (url === 'about:privatebrowsing') return '' // the page Firefox puts in a new private window
   if (url !== 'about:blank') return isBlankPageURL(url) ? '' : url
   // a tab that sleeps, or has only just started, already knows where it goes
-  const going = SessionStore.getLazyTabValue(tab, 'url') || tab.linkedBrowser.userTypedValue || ''
+  const going = SessionStore.getLazyTabValue(tab, 'url') || tab.linkedBrowser.userTypedValue || comingBack(tab)
   return isWeb(going) ? going : ''
 }
 
@@ -42,8 +48,7 @@ let found = null
 let unseen = false
 const downloads = new Map()
 let drawBar, drawPanel, home
-let restored = false // the tabs of last time are in the window
-let started = false // and the one in front has its page
+let started = false // the tabs of last time are in the window
 let news = 0 // goes up when bookmarks or history change
 
 // ---- what is on screen ----------------------------------------------------------------
@@ -112,15 +117,9 @@ function update () {
 }
 
 function drawHome () {
-  // a page of last time can still be on its way, and the homepage only shows when there is no website to look at
-  const tab = gBrowser.selectedTab
-  if (!started && restored && (addressOf(tab) || !SessionStore.isTabRestoring(tab))) {
-    started = true
-    root.setAttribute('odyssey-ready', 'true')
-  }
   const typing = !!float.shadowRoot.activeElement?.closest('.home')
   const here = atHome()
-  home.draw(here ? { tab: idOf(tab), private: privately, news } : null)
+  home.draw(here ? { tab: idOf(gBrowser.selectedTab), private: privately, news } : null)
   if (typing && !here) gBrowser.selectedBrowser.focus() // the website is there now
 }
 
@@ -466,6 +465,7 @@ function openWaitingTabs () {
   const empty = gBrowser.tabs.length === 1 && !addressOf(gBrowser.selectedTab) ? gBrowser.selectedTab : null
   const made = tabs.map((t) => gBrowser.addTrustedTab(t.url, { skipAnimation: true, createLazyBrowser: true, lazyTabTitle: t.title || undefined }))
   if (empty) { closePanel(); gBrowser.selectedTab = made[0]; gBrowser.removeTab(empty) }
+  Odyssey.waitingTabsOpened()
 }
 
 function start () {
@@ -488,9 +488,10 @@ function start () {
     wireDownloads()
     openWaitingTabs()
     lookForBookmark()
-    await SessionStore.promiseAllWindowsRestored
-    restored = true
+    await SessionStore.promiseAllWindowsRestored // the homepage only shows when no tab of last time comes back
+    started = true
     update()
+    root.setAttribute('odyssey-ready', 'true')
   })
 }
 

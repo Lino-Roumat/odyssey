@@ -1,7 +1,7 @@
 /* Firefox's own window, with Odyssey's line and menu in the place of its toolbars. What stays of Firefox wears Odyssey's colours. */
 @import url("tokens.css");
 
-:root { min-width: 420px !important; min-height: 320px; background: var(--bg) !important; }
+:root { min-width: 420px !important; min-height: 320px; background: var(--bg) !important; --tabpanel-background-color: var(--bg) !important; }
 #navigator-toolbox { display: none !important; }
 
 #odyssey-bar { display: block; flex: none; height: 32px; background: var(--bg); color-scheme: light dark; }

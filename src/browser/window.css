@@ -22,6 +22,9 @@ menupopup, panel {
   --panel-border-color: var(--line-strong) !important;
   --panel-border-radius: var(--radius-l) !important;
   font-family: var(--font-body) !important;
+  --button-background-color-primary: var(--ink) !important; --button-background-color-primary-hover: color-mix(in srgb, var(--ink) 85%, var(--card)) !important; --button-background-color-primary-active: color-mix(in srgb, var(--ink) 75%, var(--card)) !important;
+  --button-text-color-primary: var(--on-ink) !important; --button-text-color-primary-hover: var(--on-ink) !important; --button-text-color-primary-active: var(--on-ink) !important;
+  --button-background-color: var(--soft) !important; --button-background-color-hover: var(--soft-hover) !important;
 }
 menupopup { --panel-padding: 6px 0 !important; }
 menupopup :is(menu, menuitem) { appearance: none !important; min-height: 32px; margin: 0 !important; border-radius: 0 !important; font-size: 14px !important; }

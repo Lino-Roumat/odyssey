@@ -88,6 +88,8 @@ function dressArchive (bytes) {
     return before(text, '<html:div id="fullscreen-warning"', '<html:div id="odyssey-float"></html:div>\n')
   })
   edit(files, 'defaults/preferences/firefox.js', (text) => `${text.trimEnd()}\n\n${fs.readFileSync(at('src', 'prefs.js'), 'utf8')}`)
+  // drawings of Mozilla's fox and its other marks
+  for (const name of files.keys()) if (/(^|[/_-])(firefox|foxy?|kit)([_-][^/]*)?\.svg$/.test(name)) files.set(name, pack('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'))
   for (const name of walk(at('src', 'brand'))) {
     if (!files.has(name)) throw new Error(`Firefox no longer has ${name}`)
     files.set(name, pack(fs.readFileSync(at('src', 'brand', name))))

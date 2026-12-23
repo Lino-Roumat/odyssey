@@ -13,6 +13,8 @@ const NEXT = '99.0.0'
 const { APPDATA = '', LOCALAPPDATA = '' } = process.env
 const PROGRAM = path.join(LOCALAPPDATA, 'Programs', 'odyssey', 'Odyssey.exe')
 const PICTURES = path.join(ROOT, 'dist', 'pictures')
+const DATA = path.join(APPDATA, 'Odyssey', 'data')
+const HERE = { skip: !process.env.CI || process.platform !== 'win32', timeout: 600000 }
 const powershell = (command) => execFileSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8' }).trim()
 const running = () => powershell('@(Get-Process Odyssey -ErrorAction SilentlyContinue).Count') !== '0'
 const installed = () => powershell(`(Get-Item '${PROGRAM}').VersionInfo.ProductVersion`)
@@ -58,17 +60,95 @@ async function start (...args) {
   }
 }
 
-test('the installed program opens websites, and updates itself with the button in the settings', { skip: !process.env.CI || process.platform !== 'win32', timeout: 900000 }, async () => {
-  const data = path.join(APPDATA, 'Odyssey', 'data')
+const uninstall = async () => {
+  execFileSync(path.join(path.dirname(PROGRAM), 'Uninstall Odyssey.exe'), ['/S'])
+  await until('the end of the installed program', () => !fs.existsSync(PROGRAM), 60000)
+}
+
+/** The last Odyssey that ran on Chromium. Its parts are web pages, reached over Chromium's own door for tests. */
+const BEFORE = 'https://github.com/Lino-Roumat/odyssey/releases/download/v0.2.0/Odyssey-Setup-0.2.0.exe'
+async function startBefore () {
+  spawn(PROGRAM, ['--remote-debugging-port=29229'], { detached: true, stdio: 'ignore' }).unref()
+  const inPage = async (name, run, ...all) => {
+    const about = await until(name, async () => (await (await fetch('http://127.0.0.1:29229/json')).json()).find((p) => p.url.includes(name)), 60000)
+    const socket = new WebSocket(about.webSocketDebuggerUrl)
+    try {
+      await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = () => reject(new Error(`${name} does not answer`)) })
+      const answer = new Promise((resolve) => { socket.onmessage = (e) => resolve(JSON.parse(e.data)) })
+      socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: `(${run})(...${JSON.stringify(all)})`, returnByValue: true } }))
+      return (await Promise.race([answer, wait(5000)]))?.result?.result?.value
+    } finally { socket.close() }
+  }
+  const press = (name) => inPage('ui/panel.html', (name) => { const b = [...document.querySelectorAll('button')].find((x) => x.innerText.trim() === name); b?.click(); return !!b }, name)
+  await until('the settings', async () => {
+    if (await press('Settings')) return true
+    await inPage('ui/frame.html', () => document.querySelector('.bar [aria-expanded="false"]')?.click())
+    await wait(500)
+    return false
+  }, 60000)
+  return { press, text: () => inPage('ui/panel.html', () => [...document.querySelectorAll('.settings .row')].at(-1)?.innerText ?? '') }
+}
+
+test('the button in Odyssey 0.2 brings this version, and everything that was saved comes along', HERE, async () => {
+  const news = await serve(path.join(ROOT, 'dist'))
+  const web = await site()
+  try {
+    const setup = path.join(ROOT, 'dist', 'before.exe')
+    fs.writeFileSync(setup, Buffer.from(await (await fetch(BEFORE)).arrayBuffer()))
+    fs.mkdirSync(DATA, { recursive: true })
+    fs.writeFileSync(path.join(DATA, 'bookmarks.json'), JSON.stringify([{ url: 'https://old.example/', title: 'From before' }]))
+    fs.writeFileSync(path.join(DATA, 'windows.json'), JSON.stringify([{ current: 0, tabs: [{ url: `http://${web.at}/`, title: 'Harbour walks' }, { url: `http://${web.at}/two`, title: 'Second page' }] }]))
+    execFileSync(setup, ['/S'])
+    assert.equal(listed(), '0.2.0')
+    // it asks this computer instead of GitHub
+    fs.writeFileSync(path.join(path.dirname(PROGRAM), 'resources', 'app-update.yml'), `provider: generic\nurl: ${news.at}\nupdaterCacheDirName: odyssey-updater\n`)
+
+    const a = await startBefore()
+    await until('the choice for dark', () => a.press('Dark'))
+    await wait(1500)
+    picture('before')
+    await until('the button', () => a.press('Check for updates'))
+    await until('the new version', async () => (await a.text()).includes(`Version ${version} is ready`), 120000)
+    await a.press('Restart and update').catch(() => {}) // the program may be gone before the click is answered
+    await until('this version in place', () => fs.existsSync(PROGRAM) && installed() === version, 180000)
+    await until('the program, open again by itself', running, 60000)
+    await wait(6000)
+    picture('after')
+    assert.equal(listed(), version)
+    assert.ok(!fs.existsSync(path.join(path.dirname(PROGRAM), 'resources')), 'nothing of the earlier program is left')
+    await stop()
+
+    const b = await start()
+    await until('the tabs', () => b.run((w) => w.gBrowser.tabs.map((t) => t.label).join() === 'Harbour walks,Second page'), 30000)
+    const [saved, settings] = await b.run(async () => {
+      const { Odyssey } = ChromeUtils.importESModule('chrome://odyssey/content/Odyssey.sys.mjs')
+      return [await Odyssey.bookmarks(), Odyssey.settings()]
+    })
+    assert.deepEqual(saved.map((x) => x.title), ['From before'])
+    assert.equal(settings.theme, 'dark')
+    b.end()
+    await stop()
+    await uninstall()
+  } catch (error) {
+    try { picture('problem-before') } catch {}
+    throw error
+  } finally {
+    for (const { server } of [news, web]) { server.closeAllConnections(); server.close() }
+    await stop()
+    fs.rmSync(path.join(APPDATA, 'Odyssey'), { recursive: true, force: true })
+  }
+})
+
+test('the installed program opens websites, and updates itself with the button in the settings', HERE, async () => {
   const news = await serve(path.join(ROOT, 'dist', NEXT))
   const web = await site()
   const next = path.join(ROOT, 'dist', NEXT, `Odyssey-Setup-${NEXT}.exe`)
   assert.ok(fs.existsSync(next))
   try {
     // what an earlier Odyssey left behind
-    fs.mkdirSync(data, { recursive: true })
-    fs.writeFileSync(path.join(data, 'bookmarks.json'), JSON.stringify([{ url: 'https://old.example/', title: 'From before' }]))
-    fs.writeFileSync(path.join(data, 'windows.json'), JSON.stringify([{ current: 0, tabs: [{ url: `http://${web.at}/`, title: 'Harbour walks' }] }]))
+    fs.mkdirSync(DATA, { recursive: true })
+    fs.writeFileSync(path.join(DATA, 'bookmarks.json'), JSON.stringify([{ url: 'https://old.example/', title: 'From before' }]))
+    fs.writeFileSync(path.join(DATA, 'windows.json'), JSON.stringify([{ current: 0, tabs: [{ url: `http://${web.at}/`, title: 'Harbour walks' }] }]))
     fs.mkdirSync(path.join(path.dirname(PROGRAM), 'resources'), { recursive: true })
     fs.writeFileSync(path.join(path.dirname(PROGRAM), 'resources', 'app.asar'), 'a file of the earlier program')
 
@@ -123,8 +203,7 @@ test('the installed program opens websites, and updates itself with the button i
     b.end()
     await stop()
 
-    execFileSync(path.join(path.dirname(PROGRAM), 'Uninstall Odyssey.exe'), ['/S'])
-    await until('the end of the installed program', () => !fs.existsSync(PROGRAM), 60000)
+    await uninstall()
     assert.ok(fs.existsSync(path.join(APPDATA, 'Odyssey', 'Firefox', 'Profiles')), 'bookmarks and settings stay')
   } catch (error) {
     try { picture('problem') } catch {}

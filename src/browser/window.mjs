@@ -46,7 +46,8 @@ function state () {
     panelOpen: panel.open && panel.mode !== 'find',
     title: url ? tab.label || pretty(url) : '',
     site: site(url),
-    secure: !/^http:/i.test(url) || gBrowser.selectedBrowser.browsingContext?.currentWindowGlobal?.isPotentiallyTrustworthy === true || /^http:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])([:/]|$)/i.test(url),
+    // a page about a problem is Odyssey's own, whatever the address says
+    secure: !/^http:/i.test(url) || /^about:/.test(gBrowser.selectedBrowser.documentURI?.spec ?? '') || gBrowser.selectedBrowser.browsingContext?.currentWindowGlobal?.isPotentiallyTrustworthy === true || /^http:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])([:/]|$)/i.test(url),
     icon: tab.getAttribute('image') || null,
     loading: tab.hasAttribute('busy'),
     othersLoading: gBrowser.visibleTabs.some((t) => t !== tab && t.hasAttribute('busy')),

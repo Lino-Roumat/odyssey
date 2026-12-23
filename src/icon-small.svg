@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <clipPath id="shape"><rect x="8" y="8" width="240" height="240" rx="54"/></clipPath>
+  <g clip-path="url(#shape)">
+    <path fill="#ffc9a8" d="M0 0h256v190H0z"/>
+    <path fill="#f55529" fill-rule="evenodd" d="M128 32a80 80 0 1 0 0 160a80 80 0 1 0 0 -160zM128 78a34 34 0 1 1 0 68a34 34 0 1 1 0 -68z"/>
+    <path fill="#8dbaff" d="M0 146q42.5 -34 85 0q42.5 34 85 0q42.5 -34 85 0V256H0z"/>
+    <path fill="#1f55b0" d="M-100 190q42.5 -34 85 0q42.5 34 85 0q42.5 -34 85 0q42.5 34 85 0q42.5 -34 85 0V256H-100z"/>
+  </g>
+</svg>

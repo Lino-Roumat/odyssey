@@ -47,6 +47,7 @@ Odyssey does not build Firefox from its source, which takes hours. It takes the 
 | `engine` | Which Firefox and which uBlock Origin are used, with their checksums |
 | `src/browser` | The line on top, the menu, the homepage, and what they do |
 | `src/brand` | Odyssey's name and icons, in the places where Firefox has its own |
+| `src/icon.svg` | The icon. `icon-small.svg` is a simpler drawing of it, for 24 pixels and less. The other icon files are made from these two |
 | `src/prefs.js` | The settings Odyssey changes in Firefox |
 | `scripts` | Puts the program together, and makes the installer |
 | `installer` | The Windows installer |

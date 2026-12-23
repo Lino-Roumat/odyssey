@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { Store } = require('./store')
 const { Downloads } = require('./downloads')
+const { Updates } = require('./updates')
 const { Window, UI, ground } = require('./window')
 const { permission } = require('./words')
 const { ENGINES, isWeb, suggest, site, pretty } = require('./address')
@@ -25,6 +26,7 @@ class Browser {
     this.uiPartition = 'odyssey-ui'
     this.store = new Store(path.join(app.getPath('userData'), 'data'))
     this.downloads = new Downloads(() => app.getPath('downloads'), () => this.updateAll())
+    this.updates = new Updates({ version: app.getVersion(), updater: app.isPackaged ? require('electron-updater').autoUpdater : null, changed: () => this.updateAll() })
     this.answers = new WeakMap()
     this.ready = new WeakSet()
     this.privateCount = 0
@@ -170,7 +172,14 @@ const actions = {
     if (browser.store.set(key, value) && key === 'theme') nativeTheme.themeSource = value
   },
   showDownload: (w, id) => { const d = browser.downloads.find(id); if (d) shell.showItemInFolder(d.path) },
-  cancelDownload: (w, id) => browser.downloads.cancel(id)
+  cancelDownload: (w, id) => browser.downloads.cancel(id),
+  lookForUpdate: () => browser.updates.look(),
+  installUpdate: () => {
+    // the installer may not wait for a slow goodbye, so everything is saved first
+    browser.tabsChanged()
+    browser.store.flush()
+    browser.updates.install()
+  }
 }
 
 const urlsIn = (list) => list.slice(1).filter(isWeb)

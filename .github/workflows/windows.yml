@@ -1,0 +1,55 @@
+# Builds the Windows installer and tries it on a real Windows. A tag such as v0.2.0 also publishes it as a release,
+# which is where the button in the settings looks for new versions.
+name: Windows installer
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: The tag must be the version in package.json
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      - run: npm test
+      - run: npm run pack:win
+      - name: Build a newer version, only to test the update
+        run: npm run pack:win -- -c.extraMetadata.version=99.0.0 -c.directories.output=dist/next
+      - run: npm run test:install
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: |
+            dist/Odyssey-Setup-*.exe
+            dist/Odyssey-Setup-*.exe.blockmap
+            dist/latest.yml
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+          path: dist
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "Odyssey ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}

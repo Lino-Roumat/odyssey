@@ -2,15 +2,14 @@
 
 A quiet web browser. The website fills the window. One thin line on top shows the page name, and a click on it opens everything else.
 
-## Start it (Windows)
+## Install it (Windows)
 
-`Odyssey-windows.zip` is not in this repository, because it is too large for GitHub. `npm run pack:win` makes the same folder in `dist/`.
-
-1. Unzip `Odyssey-windows.zip`.
-2. Open the folder `Odyssey-win32-x64`.
-3. Start `Odyssey.exe`.
+1. Download `Odyssey-Setup` from the [newest release](https://github.com/Lino-Roumat/odyssey/releases/latest).
+2. Open it. Odyssey installs itself and starts.
 
 Windows may warn that it does not know the program, because it has no paid signature yet. Choose "More info", then "Run anyway".
+
+To update, open Settings and choose "Check for updates" at the bottom.
 
 ## Keys
 
@@ -37,10 +36,18 @@ npm start
 
 - `npm test` checks the parts that need no window.
 - `npm run test:window` starts the real browser on a virtual screen (Linux, needs `Xvfb` and `xdotool`).
-- `npm run pack:win` makes the Windows program in `dist/`.
+- `npm run pack:win` makes the Windows installer in `dist/`. It needs Windows, or Linux with Wine.
+- `npm run test:install` installs it and lets it update itself. It only runs on GitHub's Windows machine, because it leaves a test version behind.
 
 | Folder | What is in it |
 | --- | --- |
 | `src/main` | Windows, tabs, addresses, saved data, questions from websites |
 | `src/ui` | The line on top and the menu |
 | `test` | The checks |
+
+## Publish a new version
+
+1. Change the version in `package.json` (`npm version --no-git-tag-version 0.3.0`) and write `release-notes.md`.
+2. When that is on `main`, push a tag with the same number, such as `v0.3.0`.
+
+GitHub then builds the installer, tests it and publishes the release. Browsers that are already installed find it with the button in the settings.

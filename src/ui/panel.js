@@ -167,6 +167,24 @@ function settings () {
   const list = h('div', { class: 'list settings' })
   const line = (name, text, control) => h('div', { class: 'row' }, h('div', { class: 'words' }, h('b', {}, name), h('span', {}, text)), control)
   const pick = (key, value, choices) => h('div', { class: 'pick' }, choices.map(([id, text]) => h('button', { 'aria-pressed': String(id === value), onclick: async () => { await send('set', { key, value: id }); fill() } }, text)))
+  const news = h('span', { role: 'status' })
+  const renew = h('button', { class: 'button', onclick: () => send(state.updates.step === 'ready' ? 'installUpdate' : 'lookForUpdate') })
+  const about = line(`Odyssey ${state.updates.version}`, news, renew)
+  const update = () => {
+    const { step, next, percent } = state.updates
+    news.textContent = {
+      off: 'Only the installed program can update itself.',
+      idle: 'See if there is a newer version.',
+      looking: 'Looking for a newer version.',
+      newest: 'This is the newest version.',
+      getting: `Getting version ${next}, ${percent}%.`,
+      ready: `Version ${next} is ready. Odyssey closes for a moment, then opens again.`,
+      failed: 'That did not work. Check your internet connection, then try again.'
+    }[step]
+    renew.textContent = { ready: 'Restart and update', failed: 'Try again' }[step] ?? 'Check for updates'
+    renew.classList.toggle('main', step === 'ready')
+    renew.disabled = ['off', 'looking', 'getting'].includes(step)
+  }
   let sure = false
   const fill = async () => {
     const s = await send('settings')
@@ -177,12 +195,14 @@ function settings () {
       line('Open the last tabs again', 'When you start the browser.', h('button', { class: 'switch', role: 'switch', 'aria-checked': String(s.restore), 'aria-label': 'Open the last tabs again', onclick: async () => { await send('set', { key: 'restore', value: !s.restore }); fill() } }, h('span'))),
       sure === true
         ? line('Clear everything?', 'You will be signed out of websites. This cannot be undone.', h('div', { class: 'actions' }, h('button', { class: 'button', onclick: () => { sure = false; fill() } }, 'Keep'), h('button', { class: 'button danger', onclick: async () => { await send('clearEverything'); sure = 'done'; fill() } }, 'Clear everything')))
-        : line('History and website data', sure === 'done' ? 'Cleared.' : 'Pages you visited, sign-ins and stored files. Bookmarks stay.', h('button', { class: 'button danger', onclick: () => { sure = true; fill() } }, 'Clear')))
+        : line('History and website data', sure === 'done' ? 'Cleared.' : 'Pages you visited, sign-ins and stored files. Bookmarks stay.', h('button', { class: 'button danger', onclick: () => { sure = true; fill() } }, 'Clear')),
+      about)
     if (held >= 0) (list.querySelectorAll('button')[held] ?? list.querySelector('.button')).focus()
     if (sure === 'done') sure = false
   }
   fill()
-  return page('Settings', list)
+  update()
+  return { ...page('Settings', list), update }
 }
 
 function more () {

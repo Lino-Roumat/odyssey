@@ -180,7 +180,7 @@ export async function open ({ folder, args = [], size = '1280x800', settings = {
         press(left + place[0], top + place[1])
       },
       async go (text) {
-        if (!(await parts('float', '.panel .find input')).length) b.keys('ctrl+l')
+        if (!(await parts('float', '.panel .find input, .home .ask input')).length) b.keys('ctrl+l')
         await until('the address field', async () => run((w) => w.document.getElementById('odyssey-float').shadowRoot.activeElement?.localName === 'input'))
         b.keys('ctrl+a')
         b.type(text)

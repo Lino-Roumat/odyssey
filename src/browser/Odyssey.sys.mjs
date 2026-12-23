@@ -1,6 +1,7 @@
 // What all windows share: the settings, bookmarks and history, the first start, and new versions.
 import { AppConstants } from 'resource://gre/modules/AppConstants.sys.mjs'
 import { ENGINES, isWeb, pretty, site, suggest } from 'chrome://odyssey/content/address.mjs'
+import { homeSites } from 'chrome://odyssey/content/sites.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -128,8 +129,36 @@ export const Odyssey = {
 
   forget: (url) => lazy.PlacesUtils.history.remove(url),
 
+  // ---- the websites on the homepage --------------------------------------------------
+
+  /** The names of websites that the person took off the homepage. */
+  get hidden () {
+    try { return JSON.parse(prefs.getStringPref('odyssey.home.hidden')) } catch { return [] }
+  },
+
+  hideSite (name) { prefs.setStringPref('odyssey.home.hidden', JSON.stringify([...new Set([...this.hidden, name])])) },
+  showSite (name) { prefs.setStringPref('odyssey.home.hidden', JSON.stringify(this.hidden.filter((x) => x !== name))) },
+
+  async homeSites () {
+    const connection = await lazy.PlacesUtils.promiseDBConnection()
+    const read = async (sql) => (await connection.executeCached(sql)).map((r) => Object.fromEntries(['url', 'title', 'visits', 'rank', 'added'].map((name) => [name, r.getResultByName(name)])))
+    const [bookmarks, history] = await Promise.all([
+      read("SELECT h.url, coalesce(b.title, h.title) AS title, h.visit_count AS visits, h.frecency AS rank, b.dateAdded AS added FROM moz_bookmarks b JOIN moz_places h ON h.id = b.fk WHERE b.type = 1 AND substr(h.url, 1, 4) = 'http' GROUP BY h.id ORDER BY h.frecency DESC, b.dateAdded DESC LIMIT 20"),
+      read('SELECT h.url, h.title, h.visit_count AS visits, h.frecency AS rank, 0 AS added FROM moz_places h WHERE h.hidden = 0 AND h.last_visit_date IS NOT NULL ORDER BY h.frecency DESC LIMIT 1000')
+    ])
+    return Promise.all(homeSites({ bookmarks, history, hidden: this.hidden }).map(async (x) => ({ ...x, icon: await this.icon(x.url) })))
+  },
+
+  /** A website's small picture, kept from the last visit, so nothing is asked from the internet. */
+  async icon (url) {
+    try { return (await lazy.PlacesUtils.favicons.getFaviconForPage(Services.io.newURI(url), 40))?.dataURI.spec ?? null } catch { return null }
+  },
+
+  // ---- clearing ------------------------------------------------------------------------
+
   /** Bookmarks, extensions and saved passwords stay. */
   async clearEverything () {
+    prefs.clearUserPref('odyssey.home.hidden') // it has names of websites in it
     await lazy.Sanitizer.sanitize(['cache', 'cookies', 'offlineApps', 'history', 'formdata', 'downloads', 'sessions', 'siteSettings'], { ignoreTimespan: true })
   },
 

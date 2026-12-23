@@ -75,7 +75,7 @@ using('typing offers open tabs, and Enter does what was typed', async (b, at) =>
   await b.titled('Harbour walks')
   b.keys('ctrl+t')
   await b.tabs(2)
-  await until('the menu', async () => (await b.parts('float', '.panel')).length)
+  await until('the homepage', async () => (await b.parts('float', '.home')).length)
   b.type('harbour')
   await until('rows', async () => (await b.parts('float', '.item small')).map((x) => x.text).join() === 'Search with Google,Open tab')
   b.keys('Down', 'Return')

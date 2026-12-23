@@ -1,10 +1,10 @@
-// The line at the top, and what stands in for a website when there is none.
+// The line at the top.
 import { h, icon, iconButton, picture } from './parts.mjs'
 
 // The end of a long name says whose website it is, so the start is what goes.
 const short = (site) => (site.length > 42 ? `…${site.slice(-41)}` : site)
 
-export function makeBar (root, nothing, send) {
+export function makeBar (root, send) {
   const bar = h('header', { class: 'bar' })
   root.append(bar)
   let last = ''
@@ -40,8 +40,5 @@ export function makeBar (root, nothing, send) {
           s.maximized ? iconButton('restore', 'Make smaller', () => send('maximize')) : iconButton('maximize', 'Maximize', () => send('maximize')),
           iconButton('close', 'Close the window', () => send('close')))))
     if (held) bar.querySelector(`[aria-label="${CSS.escape(held)}"]`)?.focus()
-
-    nothing.hidden = !s.empty
-    nothing.replaceChildren(h('p', {}, s.private ? 'Pages you open here are not kept in your history.' : 'The website you open will appear here.'))
   }
 }

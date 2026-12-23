@@ -7,7 +7,7 @@
 #odyssey-bar { display: block; flex: none; height: 32px; background: var(--bg); color-scheme: light dark; }
 :root[inDOMFullscreen] #odyssey-bar { display: none; }
 
-/* over the website: the empty page, the menu, and find. Where none of them is, the mouse reaches the website. */
+/* over the website: the homepage, the menu, and find. Where none of them is, the mouse reaches the website. */
 #odyssey-float { position: fixed; inset: 32px 0 0; z-index: 10; color-scheme: light dark; pointer-events: none; }
 #odyssey-float[data-open] { pointer-events: auto; }
 #odyssey-float[data-open="find"] { inset: 32px 0 auto auto; width: min(400px, 100%); height: 60px; }

@@ -123,6 +123,7 @@ pref("dom.security.https_first_schemeless", true);
 pref("odyssey.engine", "google");
 pref("odyssey.theme", "system");
 pref("odyssey.imported", false);
+pref("odyssey.home.hidden", "[]");
 pref("odyssey.update.url", "https://github.com/Lino-Roumat/odyssey/releases/latest/download/");
 
 // pages about a problem have no drawing of Mozilla's fox

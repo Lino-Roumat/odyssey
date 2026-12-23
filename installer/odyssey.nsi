@@ -175,6 +175,9 @@ Section
   WriteRegDWORD HKCU "${LISTED}" "NoModify" 1
   WriteRegDWORD HKCU "${LISTED}" "NoRepair" 1
 
+  ; Windows keeps copies of icons. This tells it to look again, so that an update also shows a new icon.
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+
   ${If} $OpenIt == 1
     Exec '"$INSTDIR\Odyssey.exe"'
   ${EndIf}

@@ -60,7 +60,7 @@ Odyssey does not build Firefox from its source, which takes hours. It takes the 
 
 ## Keep the engine safe
 
-Mozilla repairs security problems about every four weeks. Odyssey gets them when you put a newer Firefox in it:
+Mozilla repairs security problems about every two weeks. Odyssey gets them when you put a newer Firefox in it:
 
 1. Find the newest `firefox` package with `esr` in its name on [conda-forge](https://anaconda.org/conda-forge/firefox/files), for `win-64` and `linux-64`.
 2. Put its address, checksum, version and build number in `engine/engine.json`.

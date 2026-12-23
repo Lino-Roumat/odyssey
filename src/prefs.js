@@ -115,18 +115,9 @@ pref("browser.translations.automaticallyPopup", false);
 pref("full-screen-api.warning.timeout", 2000);
 pref("security.insecure_connection_text.enabled", false);
 
-// Safer than Firefox's own starting point: a site is tried with https first, and trackers are kept out everywhere.
+// A site is tried with https first. Trackers are left to uBlock Origin and to Firefox's standard protection, which breaks the fewest websites.
 pref("dom.security.https_first", true);
 pref("dom.security.https_first_schemeless", true);
-pref("browser.contentblocking.category", "strict");
-pref("network.http.referer.disallowCrossSiteRelaxingDefault.top_navigation", true);
-pref("privacy.trackingprotection.enabled", true);
-pref("privacy.trackingprotection.socialtracking.enabled", true);
-pref("privacy.trackingprotection.emailtracking.enabled", true);
-pref("privacy.query_stripping.enabled", true);
-pref("privacy.query_stripping.enabled.pbmode", true);
-pref("privacy.fingerprintingProtection", true);
-pref("privacy.bounceTrackingProtection.mode", 1);
 
 // What Odyssey keeps for itself.
 pref("odyssey.engine", "google");
@@ -136,3 +127,7 @@ pref("odyssey.update.url", "https://github.com/Lino-Roumat/odyssey/releases/late
 
 // pages about a problem have no drawing of Mozilla's fox
 pref("browser.netError.illustration.enabled", false);
+
+// Firefox's page with all settings, without its notice about a new look (build.mjs takes out the parts that lead nowhere here)
+pref("browser.settings-redesign.promo.dismissed", true);
+pref("extensions.getAddons.showPane", false);

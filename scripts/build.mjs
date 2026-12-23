@@ -87,6 +87,9 @@ function dressArchive (bytes) {
     text = before(text, '<toolbox id="navigator-toolbox"', '<html:div id="odyssey-bar"></html:div>\n')
     return before(text, '<html:div id="fullscreen-warning"', '<html:div id="odyssey-float"></html:div>\n')
   })
+  // settings for parts of Firefox that Odyssey does not have
+  const without = ['defaultBrowser', 'defaultBrowserHome', 'defaultBrowserSync', 'account', 'accountDisabled', 'sync', 'browserLayout', 'browserTheme', 'relatedSettings', 'home', 'updates']
+  edit(files, 'chrome/browser/skin/classic/browser/preferences/preferences.css', (text) => `${text.trimEnd()}\n\n${without.map((id) => `setting-group[groupid="${id}"]`).join(', ')} { display: none !important; }\n`)
   edit(files, 'defaults/preferences/firefox.js', (text) => `${text.trimEnd()}\n\n${fs.readFileSync(at('src', 'prefs.js'), 'utf8')}`)
   // drawings of Mozilla's fox and its other marks
   for (const name of files.keys()) if (/(^|[/_-])(firefox|foxy?|kit)([_-][^/]*)?\.svg$/.test(name)) files.set(name, pack('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'))

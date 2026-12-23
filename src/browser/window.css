@@ -38,3 +38,6 @@ menupopup menuseparator::before { display: none !important; }
 #context-ask-chat, #context-sep-ask-chat, #context-inspect-a11y, #context-openlinkinusercontext-menu, #context-take-screenshot, #context-sep-screenshots,
 #context-setDesktopBackground, #context-viewpartialsource-selection, #context-previewlink, #context-sendimage, #context-sendvideo, #context-sendaudio, #context-searchselect, #context-searchselect-private,
 #context-visual-search, #context-translate-selection:not([hidden]) + #context-sep-translate { display: none !important; }
+
+/* there is no toolbar to pin an extension to */
+#addon-pin-toolbarbutton-checkbox { display: none !important; }

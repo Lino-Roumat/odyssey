@@ -1,10 +1,10 @@
-# Builds the Windows installer and tries it on a real Windows. A tag such as v0.2.0 also puts it in the release of that name,
-# which is where the button in the settings looks for new versions.
+# Builds the Windows installer and tries it on a real Windows. When main has a version without a release yet,
+# it also publishes that release, which is where the button in the settings looks for new versions.
 name: Windows installer
 on:
   pull_request:
   push:
-    tags: ['v*']
+    branches: [main]
 
 permissions:
   contents: read
@@ -19,10 +19,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: The tag must be the version in package.json
-        if: github.ref_type == 'tag'
-        shell: bash
-        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
       - run: npm ci
       - run: npm test
       - run: npm run pack:win
@@ -40,7 +36,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -51,11 +47,10 @@ jobs:
         with:
           name: installer
           path: dist
-      - name: Put the installer in the release of this tag, and make it the newest one
+      - name: Publish the version in package.json, if it has no release yet
         run: |
-          gh release view "$TAG" || gh release create "$TAG" --verify-tag --draft
-          gh release upload "$TAG" dist/* --clobber
-          gh release edit "$TAG" --title "Odyssey ${TAG#v}" --notes-file release-notes.md --draft=false --prerelease=false --latest
+          version=$(node -p 'require("./package.json").version')
+          if gh release view "v$version"; then exit; fi
+          gh release create "v$version" dist/* --target "$GITHUB_SHA" --title "Odyssey $version" --notes-file release-notes.md
         env:
-          TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}

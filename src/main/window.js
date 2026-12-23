@@ -296,7 +296,8 @@ class Window {
       canReopen: this.closedTabs.length > 0,
       zoom: Math.round(at * 100),
       found: this.found ?? null,
-      downloads: mode === 'downloads' ? this.browser.downloads.list() : null
+      downloads: mode === 'downloads' ? this.browser.downloads.list() : null,
+      updates: mode === 'settings' ? this.browser.updates.state() : null
     }
   }
 

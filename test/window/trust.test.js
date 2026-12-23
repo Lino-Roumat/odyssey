@@ -77,6 +77,14 @@ using('bookmarks, history, find, zoom and clearing', async (b, at) => {
   await until('the bookmark is still there', () => b.panel.locator('.pair').count())
 })
 
+using('the settings show the version, and that only the installed program updates', async (b) => {
+  b.keys('ctrl+comma')
+  const row = b.panel.locator('.settings .row').last()
+  await until('the version', async () => (await row.locator('b').textContent()) === `Odyssey ${require('../../package.json').version}`)
+  assert.equal(await row.getByRole('status').textContent(), 'Only the installed program can update itself.')
+  assert.equal(await row.locator('button').isDisabled(), true)
+})
+
 test('tabs come back the next time, and private pages leave nothing', { timeout: 60000 }, async () => {
   const { server, at } = await site()
   let b

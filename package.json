@@ -1,7 +1,7 @@
 {
   "name": "odyssey",
   "productName": "Odyssey",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A quiet web browser.",
   "author": "Odyssey",
@@ -10,11 +10,34 @@
     "start": "electron .",
     "test": "node --test \"test/unit/*.test.js\"",
     "test:window": "node --test \"test/window/*.test.js\"",
-    "pack:win": "electron-packager . Odyssey --platform=win32 --arch=x64 --out=dist --overwrite --asar --icon=src/icon.ico --ignore=\"^/(test|dist|README.md)\""
+    "pack:win": "electron-builder --win --publish never",
+    "test:install": "node --test \"test/install/*.test.js\""
+  },
+  "build": {
+    "appId": "odyssey.browser",
+    "files": [
+      "src/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "src/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "Odyssey-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Lino-Roumat",
+      "repo": "odyssey"
+    }
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
   },
   "devDependencies": {
-    "@electron/packager": "20.3.1",
     "electron": "45.8.2",
+    "electron-builder": "26.18.0",
     "playwright-core": "1.66.1"
   }
 }

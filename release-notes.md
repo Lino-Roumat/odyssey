@@ -13,5 +13,6 @@ If you have Odyssey already: open Settings, then "Check for updates". Your bookm
 - Type an address or a search in the large field.
 - Your websites are at the bottom. Pages you mark with the star come first, then the ones you visit most. You can hide any of them.
 - In a private window the homepage shows nothing of what you visited.
+- Odyssey has a new icon: an orange O behind paper waves.
 
 New since 0.3: Odyssey runs on the engine of Firefox, blocks adverts with uBlock Origin, and takes Firefox extensions.

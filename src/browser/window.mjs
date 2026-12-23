@@ -28,7 +28,7 @@ const comingBack = (tab) => {
 }
 const addressOf = (tab) => {
   const url = tab.linkedBrowser.currentURI?.spec ?? ''
-  if (url !== 'about:blank') return isBlankPageURL(url) ? '' : url
+  if (url !== 'about:blank') return isBlankPageURL(url) || url === 'about:privatebrowsing' ? '' : url
   // a tab that sleeps, or has only just started, already knows where it goes
   const going = SessionStore.getLazyTabValue(tab, 'url') || tab.linkedBrowser.userTypedValue || comingBack(tab)
   return isWeb(going) ? going : ''
@@ -79,7 +79,7 @@ function panelState () {
     bookmarked,
     tabs: gBrowser.visibleTabs.map((t) => {
       const at = addressOf(t)
-      return { id: idOf(t), title: at ? t.label || pretty(at) : 'Empty tab', site: site(at), icon: t.getAttribute('image') || null, loading: t.hasAttribute('busy'), current: t === tab }
+      return { id: idOf(t), title: at ? t.label || pretty(at) : 'Empty tab', site: site(at), icon: (at && t.getAttribute('image')) || null, loading: t.hasAttribute('busy'), current: t === tab }
     }),
     canReopen: SessionStore.getClosedTabCountForWindow(window) > 0,
     zoom: Math.round(ZoomManager.getZoomForBrowser(gBrowser.selectedBrowser) * 100),

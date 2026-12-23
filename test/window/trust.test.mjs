@@ -90,6 +90,7 @@ test('tabs come back the next time, and private pages leave nothing', { timeout:
     b.keys('ctrl+shift+n')
     await until('the private window', async () => (await b.parts('bar', '.word'))[0]?.text === 'Private')
     await until('its menu', async () => (await b.parts('float', '.panel')).length)
+    assert.equal(await b.title(), 'New tab')
     await b.go(`${at}/fake`)
     await b.titled('bank.example')
     await b.click('bar', 'Close the window')

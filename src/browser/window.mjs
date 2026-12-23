@@ -29,8 +29,7 @@ const comingBack = (tab) => {
 }
 const addressOf = (tab) => {
   const url = tab.linkedBrowser.currentURI?.spec ?? ''
-  if (url === 'about:privatebrowsing') return '' // the page Firefox puts in a new private window
-  if (url !== 'about:blank') return isBlankPageURL(url) ? '' : url
+  if (url !== 'about:blank') return isBlankPageURL(url) || url === 'about:privatebrowsing' ? '' : url
   // a tab that sleeps, or has only just started, already knows where it goes
   const going = SessionStore.getLazyTabValue(tab, 'url') || tab.linkedBrowser.userTypedValue || comingBack(tab)
   return isWeb(going) ? going : ''

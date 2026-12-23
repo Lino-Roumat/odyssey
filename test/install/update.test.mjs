@@ -20,7 +20,7 @@ const running = () => powershell('@(Get-Process Odyssey -ErrorAction SilentlyCon
 const installed = () => powershell(`(Get-Item '${PROGRAM}').VersionInfo.ProductVersion`)
 const listed = (name = 'DisplayVersion') => powershell(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\5aa052ba-f6e2-5f56-9f28-dbcb9d600b59').${name}`)
 const stop = async () => {
-  powershell('Get-Process Odyssey -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue')
+  powershell('Get-Process Odyssey -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; exit 0') // some are gone before it is their turn
   await until('the end of the program', () => !running(), 20000)
 }
 const shortcut = (file) => powershell(`(New-Object -ComObject WScript.Shell).CreateShortcut('${file}').TargetPath`)

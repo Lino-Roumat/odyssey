@@ -30,7 +30,7 @@ const PAGES = {
   '/news': (url) => `<title>News</title><h1>News</h1><img src="http://ad.doubleclick.net:${url.port}/adj/banner.png" id="ad"><img src="http://pictures.example:${url.port}/icon.svg" id="picture">`
 }
 
-export function site () {
+export function site (more = {}) {
   const asked = []
   const server = http.createServer((request, answer) => {
     const url = new URL(request.url, `http://${request.headers.host}`)
@@ -38,6 +38,7 @@ export function site () {
     if (url.pathname === '/icon.svg') { answer.writeHead(200, { 'content-type': 'image/svg+xml' }); answer.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 14L6 3l4 7 2-3 4 7z" fill="#1d7f74"/></svg>'); return }
     if (url.pathname === '/file.txt') { answer.writeHead(200, { 'content-type': 'text/plain', 'content-disposition': 'attachment; filename="walks.txt"' }); answer.end('three walks\n'); return }
     if (url.pathname === '/agent') { answer.writeHead(200, { 'content-type': 'text/html' }); answer.end(`<title>${request.headers['user-agent']}</title>`); return }
+    if (more[url.pathname]) { answer.writeHead(200, { 'content-type': more[url.pathname].type }); answer.end(more[url.pathname].body); return }
     const page = PAGES[url.pathname]
     answer.writeHead(page ? 200 : 404, { 'content-type': 'text/html' })
     answer.end(page ? page(url) : '<title>Missing</title>')

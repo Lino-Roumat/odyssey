@@ -1,0 +1,37 @@
+/* Firefox's own window, with Odyssey's line and menu in the place of its toolbars. What stays of Firefox wears Odyssey's colours. */
+@import url("tokens.css");
+
+:root { min-width: 420px !important; min-height: 320px; background: var(--bg) !important; }
+#navigator-toolbox { display: none !important; }
+
+#odyssey-bar { display: block; flex: none; height: 32px; background: var(--bg); color-scheme: light dark; }
+:root[inDOMFullscreen] #odyssey-bar { display: none; }
+
+/* over the website: the empty page, the menu, and find. Where none of them is, the mouse reaches the website. */
+#odyssey-float { position: fixed; inset: 32px 0 0; z-index: 10; color-scheme: light dark; pointer-events: none; }
+#odyssey-float[data-open] { pointer-events: auto; }
+#odyssey-float[data-open="find"] { inset: 32px 0 auto auto; width: min(400px, 100%); height: 60px; }
+
+#browser, #tabbrowser-tabbox, #tabbrowser-tabpanels { background: var(--bg) !important; }
+#tabbrowser-tabpanels, .browserContainer, .browserStack { border: 0 !important; border-radius: 0 !important; margin: 0 !important; box-shadow: none !important; }
+
+/* menus and small windows */
+menupopup, panel {
+  --panel-background-color: var(--card) !important;
+  --panel-text-color: var(--text) !important;
+  --panel-border-color: var(--line-strong) !important;
+  --panel-border-radius: var(--radius-l) !important;
+  font-family: var(--font-body) !important;
+}
+menupopup { --panel-padding: 6px 0 !important; }
+menupopup :is(menu, menuitem) { appearance: none !important; min-height: 32px; margin: 0 !important; border-radius: 0 !important; font-size: 14px !important; }
+menupopup :is(menu, menuitem)[_moz-menuactive]:not([disabled]) { background: var(--hover) !important; color: var(--text) !important; }
+menupopup menuseparator { appearance: none !important; margin: 6px 0 !important; padding: 0 !important; border-top: 1px solid var(--line) !important; }
+menupopup menuseparator::before { display: none !important; }
+#statuspanel-label { background: var(--card) !important; color: var(--muted) !important; border-color: var(--line-strong) !important; font: 13px var(--font-body) !important; }
+
+/* what a click with the right button offers: the parts that lead to places Odyssey does not have are left out */
+#context-sendpagetodevice, #context-sep-sendpagetodevice, #context-sendlinktodevice, #context-sep-sendlinktodevice, #context-savelinktopocket, #context-pocket,
+#context-ask-chat, #context-sep-ask-chat, #context-inspect-a11y, #context-openlinkinusercontext-menu, #context-take-screenshot, #context-sep-screenshots,
+#context-setDesktopBackground, #context-viewpartialsource-selection, #context-previewlink, #context-sendimage, #context-sendvideo, #context-sendaudio, #context-searchselect, #context-searchselect-private,
+#context-visual-search, #context-translate-selection:not([hidden]) + #context-sep-translate { display: none !important; }

@@ -1,0 +1,19 @@
+/* The values of the Prometheus style. Both Odyssey's own parts and the parts of Firefox that stay in sight use them. */
+@font-face { font-family: "Inter"; src: url("fonts/inter.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Host Grotesk"; src: url("fonts/host-grotesk.woff2") format("woff2"); font-weight: 300 800; }
+:root {
+  color-scheme: light dark;
+  --font-head: "Host Grotesk", "Segoe UI", sans-serif; --font-body: Inter, "Segoe UI", sans-serif; --font-mono: Consolas, monospace;
+  --control: 36px; --control-large: 44px; --gutter: 28px;
+  --radius-xs: 5px; --radius-s: 6px; --radius-m: 8px; --radius-l: 10px; --radius-xl: 12px;
+  --bg: #fcfcfb; --card: #ffffff; --hover: #f1f0ec; --soft: #eae9e4; --soft-hover: #dedcd5; --line: #e5e4df; --line-strong: #cfcec8;
+  --text: #17171a; --muted: #66656a; --disabled: #929198; --ink: #101012; --on-ink: #ffffff; --link: #2660bd; --danger: #b3261e; --orange: #f55529;
+  --shadow: 0 10px 28px rgb(0 0 0 / 12%);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141416; --card: #1b1b1e; --hover: #232327; --soft: #2b2b30; --soft-hover: #393940; --line: #2c2c31; --line-strong: #424248;
+    --text: #f0efec; --muted: #a3a2a9; --disabled: #5c5b63; --ink: #f0efec; --on-ink: #141416; --link: #8dbaff; --danger: #ff9184;
+    --shadow: 0 10px 28px rgb(0 0 0 / 50%);
+  }
+}

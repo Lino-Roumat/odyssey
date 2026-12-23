@@ -1,0 +1,16 @@
+{
+  "about": "The files Odyssey is made from. Each one is checked against its sha256 before it is used.",
+  "version": "153.9.0esr",
+  "buildId": "20261202012535",
+  "source": "https://hg.mozilla.org/releases/mozilla-esr153/rev/f358a201fbf6d2eac0fbb60c7b3cc5a44a864fc2",
+  "win": {
+    "url": "https://conda.anaconda.org/conda-forge/win-64/firefox-153.9.0esr-he7359fe_0.conda",
+    "sha256": "338be4449ced91b4cad7a35d06e426a5401210bb22a67ac823636f64e889ce1e",
+    "folder": "Library/bin"
+  },
+  "linux": {
+    "url": "https://conda.anaconda.org/conda-forge/linux-64/firefox-153.9.0esr-hee9eb32_0.conda",
+    "sha256": "74202184e5b762751e8cd4b6d4da8611068dfd67af928a867f7bae693d3c60c6",
+    "folder": "bin/FirefoxApp"
+  }
+}

@@ -1,0 +1,69 @@
+/* The parts of the Prometheus style that Odyssey uses. The values are in tokens.css. */
+/* 1. The ground ------------------------------------------------------------ */
+:host { color: var(--text); font: 400 14px/1.45 var(--font-body); -moz-user-select: none; cursor: default; }
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+button, input { font: inherit; color: inherit; }
+button { border: 0; padding: 0; background: transparent; cursor: default; text-align: left; }
+button:disabled { opacity: .45; }
+h1, h2, h3, p { margin: 0; }
+h1, h2 { font-family: var(--font-head); font-weight: 500; line-height: 1.25; letter-spacing: -.01em; }
+h2 { font-size: 22px; }
+b { font-weight: 500; }
+small { font-size: 13px; }
+.muted { color: var(--muted); }
+.space { flex: 1; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+.main:focus-visible, .switch:focus-visible, .pick [aria-pressed='true']:focus-visible { outline-offset: 2px; }
+::selection { background: color-mix(in srgb, var(--link) 28%, transparent); }
+/* a small square that blinks beside a name: orange works */
+.busy { width: 7px; height: 7px; flex: none; background: var(--orange); animation: blink 1.2s step-end infinite; }
+@keyframes blink { 50% { opacity: .25 } }
+@media (prefers-reduced-motion: reduce) { .busy { animation: none; } }
+
+/* 2. Controls ------------------------------------------------------------- */
+.button { height: var(--control); padding: 0 16px; border-radius: var(--radius-m); background: var(--soft); color: var(--text); font-weight: 500; white-space: nowrap; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.button:hover:not(:disabled) { background: var(--soft-hover); }
+.button.main { background: var(--ink); color: var(--on-ink); }
+.button.main:hover:not(:disabled) { background: var(--ink); opacity: .86; }
+.button.danger { color: var(--danger); }
+
+.icon-button { width: var(--control); height: var(--control); flex: none; border-radius: var(--radius-s); display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.icon-button:hover:not(:disabled), .icon-button[aria-pressed='true'] { background: var(--hover); color: var(--text); }
+/* words with no shape of their own until the mouse is there */
+.quiet { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: var(--radius-s); }
+.quiet:hover, .quiet[aria-expanded='true'] { background: var(--hover); }
+
+/* one choice out of two to four */
+.pick { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--radius-l); background: var(--soft); flex: none; }
+.pick button { height: 34px; padding: 0 14px; border-radius: 7px; white-space: nowrap; }
+.pick button:hover { background: var(--soft-hover); }
+.pick button[aria-pressed='true'] { background: var(--ink); color: var(--on-ink); }
+
+.switch { width: 44px; height: 28px; padding: 4px; border-radius: var(--radius-m); background: var(--disabled); flex: none; }
+.switch span { display: block; width: 20px; height: 20px; border-radius: var(--radius-xs); background: var(--card); transition: transform .12s; }
+.switch[aria-checked='true'] { background: var(--ink); }
+.switch[aria-checked='true'] span { transform: translateX(16px); }
+
+/* two arrows around "3 of 3" */
+.stepper { display: inline-flex; align-items: center; height: 32px; border-radius: var(--radius-m); background: var(--soft); }
+.stepper .icon-button { width: 32px; height: 32px; color: var(--text); }
+.stepper .icon-button:hover:not(:disabled) { background: var(--soft-hover); }
+.stepper span { padding: 0 4px; font-size: 13px; white-space: nowrap; }
+
+/* a search box; the label is its frame */
+.find { display: flex; align-items: center; gap: 10px; height: var(--control-large); padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-m); background: var(--card); color: var(--muted); }
+.find:focus-within { border-color: var(--text); }
+.find input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); }
+::placeholder { color: var(--muted); opacity: 1; }
+
+/* 3. What floats ---------------------------------------------------------- */
+.menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 6; min-width: 192px; padding: 6px 0; background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--radius-l); box-shadow: var(--shadow); }
+.menu h3 { padding: 8px 14px 6px; font-size: 13px; font-weight: 400; color: var(--muted); }
+.menu .find { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; margin-top: -6px; }
+.item { width: 100%; min-height: var(--control); padding: 4px 14px; display: flex; align-items: center; gap: 12px; }
+.item:hover, .item:focus-visible { background: var(--hover); }
+.item.danger { color: var(--danger); }
+.item small { margin-left: auto; color: var(--muted); }
+
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

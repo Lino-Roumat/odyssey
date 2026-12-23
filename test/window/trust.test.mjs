@@ -135,6 +135,14 @@ test('the first start brings over what an earlier Odyssey kept', { timeout: 9000
     assert.equal(settings.engine, 'duckduckgo')
     assert.deepEqual(bookmarks.map((x) => x.title), ['Newer', 'Older'])
     assert.ok(history.some((x) => x.title === 'Seen'))
+    // they are safe at once, even when the computer stops now
+    const { folder } = b
+    b.app.kill('SIGKILL')
+    await b.ended
+    await b.close()
+    b = await open({ folder })
+    await b.titled('Harbour walks')
+    await b.tabs(2)
     b.nth(2)
     await b.titled('Second page')
   } finally { await b?.close(); server.closeAllConnections(); server.close() }

@@ -20,11 +20,17 @@ const tabIds = new WeakMap()
 let nextTab = 1
 const idOf = (tab) => { if (!tabIds.has(tab)) tabIds.set(tab, nextTab++); return tabIds.get(tab) }
 const tabOf = (id) => gBrowser.tabs.find((t) => idOf(t) === id)
+/** The address of a tab that is being filled with what it had the last time. */
+const comingBack = (tab) => {
+  if (!SessionStore.isTabRestoring(tab)) return ''
+  const { entries = [], index = entries.length } = JSON.parse(SessionStore.getTabState(tab))
+  return entries[index - 1]?.url ?? ''
+}
 const addressOf = (tab) => {
   const url = tab.linkedBrowser.currentURI?.spec ?? ''
   if (url !== 'about:blank') return isBlankPageURL(url) ? '' : url
   // a tab that sleeps, or has only just started, already knows where it goes
-  const going = SessionStore.getLazyTabValue(tab, 'url') || tab.linkedBrowser.userTypedValue || ''
+  const going = SessionStore.getLazyTabValue(tab, 'url') || tab.linkedBrowser.userTypedValue || comingBack(tab)
   return isWeb(going) ? going : ''
 }
 
@@ -419,6 +425,7 @@ function openWaitingTabs () {
   const empty = gBrowser.tabs.length === 1 && !addressOf(gBrowser.selectedTab) ? gBrowser.selectedTab : null
   const made = tabs.map((t) => gBrowser.addTrustedTab(t.url, { skipAnimation: true, createLazyBrowser: true, lazyTabTitle: t.title || undefined }))
   if (empty) { closePanel(); gBrowser.selectedTab = made[0]; gBrowser.removeTab(empty) }
+  Odyssey.waitingTabsOpened()
 }
 
 function start () {
@@ -441,10 +448,7 @@ function start () {
     wireDownloads()
     openWaitingTabs()
     lookForBookmark()
-    // the tabs of last time can still be on their way, and the menu only opens when there is no website to look at
-    await SessionStore.promiseAllWindowsRestored
-    const tab = gBrowser.selectedTab
-    if (SessionStore.isTabRestoring(tab)) await new Promise((resolve) => tab.addEventListener('SSTabRestored', resolve, { once: true }))
+    await SessionStore.promiseAllWindowsRestored // the menu only opens when no tab of last time comes back
     if (!addressOf(gBrowser.selectedTab) && !panel.open) openPanel('home')
     root.setAttribute('odyssey-ready', 'true')
   })

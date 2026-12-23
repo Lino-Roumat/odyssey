@@ -10,6 +10,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ExtensionPermissions: 'resource://gre/modules/ExtensionPermissions.sys.mjs',
   PlacesBrowserStartup: 'moz-src:///browser/components/places/PlacesBrowserStartup.sys.mjs',
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
+  SessionSaver: 'resource:///modules/sessionstore/SessionSaver.sys.mjs',
   Sanitizer: 'resource:///modules/Sanitizer.sys.mjs',
   setTimeout: 'resource://gre/modules/Timer.sys.mjs'
 })
@@ -46,6 +47,7 @@ export const Odyssey = {
     if (!prefs.getBoolPref('odyssey.imported', false)) {
       await this.importOld()
       prefs.setBoolPref('odyssey.imported', true)
+      prefs.savePrefFile(null)
     }
   },
 
@@ -144,9 +146,12 @@ export const Odyssey = {
     if (settings) for (const key of ['theme', 'engine', 'restore']) this.set(key, settings[key])
 
     const tabs = settings?.restore !== false ? list(await read('windows')).flatMap((w) => list(w?.tabs)).filter((t) => isWeb(t?.url)) : []
+    let opened = null
     if (tabs.length) {
       await Promise.race([this.blockerReady, new Promise((resolve) => lazy.setTimeout(resolve, 5000))])
-      this.waitingTabs = tabs // the first window opens them, now or when it is there
+      // the first window opens them, now or when it is there
+      opened = new Promise((resolve) => { this.waitingTabsOpened = resolve })
+      this.waitingTabs = tabs
       lazy.BrowserWindowTracker.getTopWindow({ private: false })?.odyssey?.openWaitingTabs()
     }
 
@@ -162,6 +167,9 @@ export const Odyssey = {
     }
     const pages = list(await read('history')).filter((x) => isWeb(x?.url) && Number.isFinite(x.last)).map((x) => ({ url: x.url, title: x.title || undefined, visits: [{ date: new Date(Math.min(x.last, Date.now())) }] }))
     if (pages.length) await lazy.PlacesUtils.history.insertMany(pages)
+
+    // Firefox writes down which tabs are open only now and then. Until these are, they are not brought over yet.
+    if (opened) { await opened; await lazy.SessionSaver.run() }
   },
 
   // ---- new versions ------------------------------------------------------------------

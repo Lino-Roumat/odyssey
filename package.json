@@ -1,0 +1,20 @@
+{
+  "name": "odyssey",
+  "productName": "Odyssey",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A quiet web browser.",
+  "author": "Odyssey",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/unit/*.test.js\"",
+    "test:window": "node --test \"test/window/*.test.js\"",
+    "pack:win": "electron-packager . Odyssey --platform=win32 --arch=x64 --out=dist --overwrite --asar --icon=src/icon.ico --ignore=\"^/(test|dist|README.md)\""
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.2",
+    "playwright-core": "1.66.1"
+  }
+}

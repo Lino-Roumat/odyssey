@@ -436,11 +436,15 @@ function start () {
   wireKeys()
   wireTabs()
   drawBar(state())
-  delayedStartupPromise.then(() => {
+  delayedStartupPromise.then(async () => {
     hangOnTheLine()
     wireDownloads()
     openWaitingTabs()
     lookForBookmark()
+    // the tabs of last time can still be on their way, and the menu only opens when there is no website to look at
+    await SessionStore.promiseAllWindowsRestored
+    const tab = gBrowser.selectedTab
+    if (SessionStore.isTabRestoring(tab)) await new Promise((resolve) => tab.addEventListener('SSTabRestored', resolve, { once: true }))
     if (!addressOf(gBrowser.selectedTab) && !panel.open) openPanel('home')
     root.setAttribute('odyssey-ready', 'true')
   })

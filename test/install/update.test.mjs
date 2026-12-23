@@ -17,6 +17,8 @@ const DATA = path.join(APPDATA, 'Odyssey', 'data')
 const HERE = { skip: !process.env.CI || process.platform !== 'win32', timeout: 600000 }
 const powershell = (command) => execFileSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8' }).trim()
 const running = () => powershell('@(Get-Process Odyssey -ErrorAction SilentlyContinue).Count') !== '0'
+/** Its window is on the screen. */
+const shown = () => powershell('@(Get-Process Odyssey -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0).Count') !== '0'
 const installed = () => powershell(`(Get-Item '${PROGRAM}').VersionInfo.ProductVersion`)
 const listed = (name = 'DisplayVersion') => powershell(`(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\5aa052ba-f6e2-5f56-9f28-dbcb9d600b59').${name}`)
 const stop = async () => {
@@ -111,8 +113,8 @@ test('the button in Odyssey 0.2 brings this version, and everything that was sav
     await until('the new version', async () => (await a.text()).includes(`Version ${version} is ready`), 120000)
     await a.press('Restart and update').catch(() => {}) // the program may be gone before the click is answered
     await until('this version in place', () => fs.existsSync(PROGRAM) && installed() === version, 180000)
-    await until('the program, open again by itself', running, 60000)
-    await wait(6000)
+    await until('the program, open again by itself', shown, 90000)
+    await wait(4000)
     picture('after')
     assert.equal(listed(), version)
     assert.ok(!fs.existsSync(path.join(path.dirname(PROGRAM), 'resources')), 'nothing of the earlier program is left')
@@ -188,10 +190,10 @@ test('the installed program opens websites, and updates itself with the button i
     assert.ok(news.asked.includes('latest.yml'))
     await b.press('Restart and update').catch(() => {}) // the program may be gone before the click is answered
     await until('the new version in place', () => fs.existsSync(PROGRAM) && installed() === NEXT, 180000)
-    await until('the program, open again by itself', running, 60000)
+    await until('the program, open again by itself', shown, 90000)
     b.end()
 
-    await wait(5000)
+    await wait(4000)
     picture('updated')
     await stop()
     b = await start()

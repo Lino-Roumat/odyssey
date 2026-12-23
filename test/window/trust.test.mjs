@@ -101,6 +101,8 @@ test('tabs come back the next time, and private pages leave nothing', { timeout:
     b = await open({ folder })
     await b.titled('Second page')
     await b.tabs(2)
+    await wait(500)
+    assert.equal((await b.parts('float', '.panel')).length, 0, 'the menu does not cover a page that came back')
     b.nth(1)
     await b.titled('Harbour walks')
   } finally { await b?.close(); server.closeAllConnections(); server.close() }

@@ -1,43 +1,20 @@
 {
   "name": "odyssey",
   "productName": "Odyssey",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
+  "type": "module",
   "description": "A quiet web browser.",
   "author": "Odyssey",
-  "main": "src/main/main.js",
   "scripts": {
-    "start": "electron .",
-    "test": "node --test \"test/unit/*.test.js\"",
-    "test:window": "node --test \"test/window/*.test.js\"",
-    "pack:win": "electron-builder --win --publish never",
-    "test:install": "node --test \"test/install/*.test.js\""
-  },
-  "build": {
-    "appId": "odyssey.browser",
-    "files": [
-      "src/**",
-      "package.json"
-    ],
-    "win": {
-      "target": "nsis",
-      "icon": "src/icon.ico"
-    },
-    "nsis": {
-      "artifactName": "Odyssey-Setup-${version}.${ext}"
-    },
-    "publish": {
-      "provider": "github",
-      "owner": "Lino-Roumat",
-      "repo": "odyssey"
-    }
-  },
-  "dependencies": {
-    "electron-updater": "6.8.11"
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/build.mjs && node scripts/start.mjs",
+    "test": "node --test \"test/unit/*.test.mjs\"",
+    "test:window": "node --test \"test/window/*.test.mjs\"",
+    "pack:win": "node scripts/build.mjs win && node scripts/installer.mjs",
+    "test:install": "node --test \"test/install/*.test.mjs\""
   },
   "devDependencies": {
-    "electron": "45.8.2",
-    "electron-builder": "26.18.0",
-    "playwright-core": "1.66.1"
+    "resedit": "3.1.1"
   }
 }

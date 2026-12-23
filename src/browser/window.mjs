@@ -1,0 +1,459 @@
+// One window. Firefox keeps the tabs, the pages and the extensions; this puts Odyssey's line and menu in front of them.
+import { isWeb, pretty, searchUrl, site, toAddress } from './address.mjs'
+import { makeBar } from './bar.mjs'
+import { makePanel } from './panel.mjs'
+import { h } from './parts.mjs'
+
+const { BLOCKER, Odyssey } = ChromeUtils.importESModule('chrome://odyssey/content/Odyssey.sys.mjs')
+const { Downloads } = ChromeUtils.importESModule('resource://gre/modules/Downloads.sys.mjs')
+const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs')
+const { PrivateBrowsingUtils } = ChromeUtils.importESModule('resource://gre/modules/PrivateBrowsingUtils.sys.mjs')
+const { SessionStore } = ChromeUtils.importESModule('resource:///modules/sessionstore/SessionStore.sys.mjs')
+const { SessionWindowUI } = ChromeUtils.importESModule('resource:///modules/sessionstore/SessionWindowUI.sys.mjs')
+
+const PAGES = ['home', 'bookmarks', 'history', 'downloads', 'extensions', 'settings', 'more', 'find']
+const USING = { camera: 'Camera on', microphone: 'Microphone on', screen: 'Sharing your screen' }
+const privately = PrivateBrowsingUtils.isWindowPrivate(window)
+const root = document.documentElement
+
+const tabIds = new WeakMap()
+let nextTab = 1
+const idOf = (tab) => { if (!tabIds.has(tab)) tabIds.set(tab, nextTab++); return tabIds.get(tab) }
+const tabOf = (id) => gBrowser.tabs.find((t) => idOf(t) === id)
+/** The address of a tab that is being filled with what it had the last time. */
+const comingBack = (tab) => {
+  if (!SessionStore.isTabRestoring(tab)) return ''
+  const { entries = [], index = entries.length } = JSON.parse(SessionStore.getTabState(tab))
+  return entries[index - 1]?.url ?? ''
+}
+const addressOf = (tab) => {
+  const url = tab.linkedBrowser.currentURI?.spec ?? ''
+  if (url !== 'about:blank') return isBlankPageURL(url) || url === 'about:privatebrowsing' ? '' : url
+  // a tab that sleeps, or has only just started, already knows where it goes
+  const going = SessionStore.getLazyTabValue(tab, 'url') || tab.linkedBrowser.userTypedValue || comingBack(tab)
+  return isWeb(going) ? going : ''
+}
+
+let panel = { open: false, mode: 'home', turn: 0 }
+let bookmarked = false
+let found = null
+let unseen = false
+const downloads = new Map()
+let drawBar, drawPanel, lists
+
+// ---- what is on screen ----------------------------------------------------------------
+
+function state () {
+  const tab = gBrowser.selectedTab
+  const url = addressOf(tab)
+  return {
+    private: privately,
+    maximized: window.windowState === window.STATE_MAXIMIZED,
+    panelOpen: panel.open && panel.mode !== 'find',
+    title: url ? tab.label || pretty(url) : '',
+    site: site(url),
+    // a page about a problem is Odyssey's own, whatever the address says
+    secure: !/^http:/i.test(url) || /^about:/.test(gBrowser.selectedBrowser.documentURI?.spec ?? '') || gBrowser.selectedBrowser.browsingContext?.currentWindowGlobal?.isPotentiallyTrustworthy === true || /^http:\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])([:/]|$)/i.test(url),
+    icon: tab.getAttribute('image') || null,
+    loading: tab.hasAttribute('busy'),
+    othersLoading: gBrowser.visibleTabs.some((t) => t !== tab && t.hasAttribute('busy')),
+    canBack: gBrowser.canGoBack,
+    canForward: gBrowser.canGoForward,
+    empty: !url,
+    using: USING[tab.getAttribute('sharing')] ?? null,
+    count: gBrowser.visibleTabs.length,
+    downloads: { active: [...downloads.values()].some((d) => d.state === 'progressing'), unseen }
+  }
+}
+
+function panelState () {
+  const tab = gBrowser.selectedTab
+  const url = addressOf(tab)
+  const extensions = panel.mode === 'extensions' || panel.mode === 'home' ? extensionList() : []
+  const blocker = panel.mode === 'home' && isWeb(url) ? extensions.find((x) => x.id === BLOCKER && x.opens) : null
+  return {
+    mode: panel.mode,
+    turn: panel.turn,
+    address: url ? pretty(url) : '',
+    url,
+    bookmarked,
+    tabs: gBrowser.visibleTabs.map((t) => {
+      const at = addressOf(t)
+      return { id: idOf(t), title: at ? t.label || pretty(at) : 'Empty tab', site: site(at), icon: (at && t.getAttribute('image')) || null, loading: t.hasAttribute('busy'), current: t === tab }
+    }),
+    canReopen: SessionStore.getClosedTabCountForWindow(window) > 0,
+    zoom: Math.round(ZoomManager.getZoomForBrowser(gBrowser.selectedBrowser) * 100),
+    found,
+    blocker: blocker && { id: blocker.id, name: blocker.name, text: /^\d/.test(blocker.badge) ? `${blocker.badge} blocked here` : blocker.badge ? 'Reload the page to start blocking' : 'Nothing blocked here' }, // "!" is a page that was there first
+    extensions,
+    updates: panel.mode === 'settings' ? { version: Odyssey.about?.version ?? '', engine: Odyssey.about?.engine ?? '', ...Odyssey.updates } : null,
+    downloads: panel.mode === 'downloads' ? [...downloads.values()].sort((a, b) => b.start - a.start).map(({ source, ...about }) => about) : null
+  }
+}
+
+let waiting = false
+/** Draws again, at most once for each frame. */
+function update () {
+  if (waiting || !drawBar) return
+  waiting = true
+  requestAnimationFrame(() => {
+    waiting = false
+    if (window.closed) return
+    drawBar(state())
+    drawPanel(panel.open ? panelState() : null)
+    holdFocus() // the button that had it can be gone
+  })
+}
+
+async function lookForBookmark () {
+  const url = addressOf(gBrowser.selectedTab)
+  const answer = !!url && await Odyssey.isBookmarked(url)
+  if (url === addressOf(gBrowser.selectedTab)) { bookmarked = answer; update() }
+}
+
+const float = document.getElementById('odyssey-float')
+
+let follow = null // extensions change their numbers without telling the window
+
+function openPanel (mode = 'home') {
+  if (document.fullscreenElement || !PAGES.includes(mode)) return
+  if (panel.open && panel.mode === 'find' && mode !== 'find') stopFind()
+  panel = { open: true, mode, turn: panel.turn + 1 }
+  if (mode === 'downloads') unseen = false
+  float.dataset.open = mode
+  clearInterval(follow)
+  if (mode === 'home' || mode === 'extensions') follow = setInterval(update, 400)
+  drawPanel(panelState())
+  update()
+}
+
+function closePanel () {
+  if (!panel.open) return
+  if (panel.mode === 'find') stopFind()
+  panel = { ...panel, open: false }
+  delete float.dataset.open
+  clearInterval(follow)
+  drawPanel(null)
+  gBrowser.selectedBrowser.focus()
+  update()
+}
+
+// Firefox gives the focus to the page when a window or a tab is new, a moment after the menu opened. Nothing behind the menu can be used, so the menu keeps it.
+let last = null
+function holdFocus () {
+  const layer = float.shadowRoot
+  if (!panel.open || panel.mode === 'find' || layer.activeElement || Services.focus.activeWindow !== window) return
+  ;(last?.isConnected ? last : layer.querySelector('.menu input') ?? layer.querySelector('.menu'))?.focus()
+}
+function keepFocus () {
+  const layer = float.shadowRoot
+  const back = () => requestAnimationFrame(holdFocus)
+  layer.addEventListener('focusin', (event) => { last = event.target })
+  layer.addEventListener('focusout', back)
+  window.addEventListener('activate', back)
+}
+
+// ---- going places ---------------------------------------------------------------------
+
+function open (url, { inNewTab = false, guessed = false, behind = false } = {}) {
+  const safe = isWeb(url) || /^(about:|file:|view-source:)/i.test(url)
+  if (!safe) return
+  closePanel()
+  // a name typed without https is tried with https first, and with http when that does not answer
+  const options = { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(), ...(guessed && { schemelessInput: Ci.nsILoadInfo.SchemelessInputTypeSchemeless }) }
+  const target = guessed ? url.replace(/^https:/, 'http:') : url
+  if (inNewTab && addressOf(gBrowser.selectedTab)) openTrustedLinkIn(target, behind ? 'tabshifted' : 'tab', { ...options, relatedToCurrent: true, inBackground: behind })
+  else openTrustedLinkIn(target, 'current', { ...options, allowInheritPrincipal: false })
+  if (!behind) gBrowser.selectedBrowser.focus()
+}
+
+function go (text, inNewTab) {
+  const address = toAddress(text)
+  open(address?.url ?? searchUrl(text, Odyssey.engine), { inNewTab, guessed: address?.guessed })
+}
+
+function newTab () {
+  gBrowser.selectedTab = gBrowser.addTrustedTab(BROWSER_NEW_TAB_URL, { skipAnimation: true })
+  openPanel('home')
+}
+
+async function toggleBookmark () {
+  const tab = gBrowser.selectedTab
+  const url = addressOf(tab)
+  if (!isWeb(url)) return
+  if (await Odyssey.isBookmarked(url)) await Odyssey.removeBookmark(url)
+  else await Odyssey.addBookmark(url, tab.label)
+  lookForBookmark()
+}
+
+// ---- find on the page -------------------------------------------------------------------
+
+let finder = null
+const results = {
+  onFindResult () {},
+  onMatchesCountResult ({ searchString, current, total }) {
+    if (!panel.open || panel.mode !== 'find' || searchString !== results.text) return
+    found = { at: current, of: total }
+    update()
+  }
+}
+
+function find ({ text, next = false, back = false }) {
+  const now = gBrowser.selectedBrowser.finder
+  if (finder !== now) {
+    finder?.removeResultListener(results)
+    finder = now
+    finder.addResultListener(results)
+    finder.onFindbarOpen?.()
+  }
+  results.text = text
+  if (!text) { found = null; finder.removeSelection(); finder.highlight(false, '', false); update(); return }
+  if (next) finder.findAgain(text, back, false, false)
+  else { finder.fastFind(text, false, false); finder.highlight(true, text, false) }
+  finder.requestMatchesCount(text, { linksOnly: false })
+}
+
+function stopFind () {
+  found = null
+  if (!finder) return
+  finder.highlight(false, '', false)
+  finder.enableSelection()
+  finder.onFindbarClose?.()
+  finder.removeResultListener(results)
+  finder = null
+}
+
+// ---- extensions ---------------------------------------------------------------------------
+
+function extensionList () {
+  const tab = gBrowser.selectedTab
+  return gUnifiedExtensions.getActivePolicies().map((policy) => {
+    const action = gUnifiedExtensions.browserActionFor(policy)?.action
+    const icons = action?.getProperty(tab, 'icon') ?? {}
+    const size = Object.keys(icons).map(Number).sort((a, b) => a - b).find((n) => n >= 32) ?? Math.max(...Object.keys(icons).map(Number))
+    return {
+      id: policy.id,
+      name: policy.name,
+      icon: icons[size] ?? null,
+      title: action?.getProperty(tab, 'title') || policy.name,
+      badge: action?.getProperty(tab, 'badgeText') || '',
+      opens: !!action && action.getProperty(tab, 'enabled') !== false
+    }
+  }).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+function openExtension (id) {
+  const policy = WebExtensionPolicy.getByID(id)
+  const button = policy && gUnifiedExtensions.browserActionFor(policy)
+  closePanel()
+  button?.triggerAction(window)
+}
+
+// Firefox hangs its small windows (questions from websites, extensions) on buttons that Odyssey does not show. They hang on the line instead.
+function hangOnTheLine () {
+  const bar = document.getElementById('odyssey-bar').shadowRoot
+  const hidden = document.getElementById('navigator-toolbox')
+  const openPopup = XULPopupElement.prototype.openPopup
+  XULPopupElement.prototype.openPopup = function (anchor, options, ...rest) {
+    const arrow = this.localName === 'panel' && this.getAttribute('type') === 'arrow'
+    if (!arrow || (anchor && !hidden.contains(anchor))) return openPopup.call(this, anchor, options, ...rest)
+    const place = this.id === 'customizationui-widget-panel' ? 'tabs' : 'name'
+    const position = place === 'tabs' ? 'bottomright topright' : 'bottomcenter topcenter'
+    return openPopup.call(this, bar.getElementById(place), typeof options === 'object' && options ? { ...options, position } : { position })
+  }
+  // an extension's own small window opens by itself, without Firefox's list of extensions around it
+  gUnifiedExtensions.openPanel = async () => {}
+  gUnifiedExtensions.togglePanel = async () => openPanel('extensions')
+}
+
+// ---- everything the line and the menu can ask for -------------------------------------------
+
+const actions = {
+  minimize: () => window.minimize(),
+  maximize: () => (window.windowState === window.STATE_MAXIMIZED ? window.restore() : window.maximize()),
+  close: () => BrowserCommands.tryToCloseWindow(),
+  back: () => gBrowser.goBack(),
+  forward: () => gBrowser.goForward(),
+  reload: () => BrowserCommands.reload(),
+  stop: () => gBrowser.stop(),
+  togglePanel: (mode) => (panel.open && panel.mode !== 'find' ? closePanel() : openPanel(mode)),
+  openPanel,
+  closePanel,
+  go: ({ text, inNewTab }) => { if (text.trim()) go(text, inNewTab) },
+  open: ({ url, inNewTab }) => open(url, { inNewTab }),
+  selectTab: (id) => { const tab = tabOf(id); closePanel(); if (tab) { gBrowser.selectedTab = tab; gBrowser.selectedBrowser.focus() } },
+  closeTab: (id) => { const tab = tabOf(id); if (tab) gBrowser.removeTab(tab) },
+  newTab,
+  reopenTab: () => { closePanel(); SessionWindowUI.undoCloseTab(window) },
+  newWindow: () => { closePanel(); OpenBrowserWindow() },
+  newPrivateWindow: () => { closePanel(); OpenBrowserWindow({ private: true }) },
+  suggest: (text) => Odyssey.suggest(text, gBrowser.visibleTabs.filter((t) => t !== gBrowser.selectedTab && addressOf(t)).map((t) => ({ id: idOf(t), title: t.label, url: addressOf(t), icon: t.getAttribute('image') || null }))),
+  toggleBookmark,
+  bookmarks: () => Odyssey.bookmarks(),
+  removeBookmark: async (url) => { await Odyssey.removeBookmark(url); lookForBookmark() },
+  history: () => Odyssey.history(),
+  forget: (url) => Odyssey.forget(url),
+  showDownload: (id) => downloads.get(id)?.source.showContainingDirectory(),
+  cancelDownload: (id) => downloads.get(id)?.source.cancel(),
+  zoom: (by) => { by === 0 ? FullZoom.reset() : by > 0 ? FullZoom.enlarge() : FullZoom.reduce(); setTimeout(update, 60) },
+  print: () => { closePanel(); document.getElementById('cmd_print').doCommand() },
+  devtools: () => { closePanel(); openDevTools() },
+  sitePermissions: () => { closePanel(); gPermissionPanel.openPopup() },
+  find,
+  settings: () => Odyssey.settings(),
+  set: ({ key, value }) => Odyssey.set(key, value),
+  moreSettings: () => { closePanel(); openPreferences() },
+  clearEverything: () => Odyssey.clearEverything(),
+  openExtension,
+  manageExtension: (id) => { closePanel(); BrowserAddonUI.manageAddon(id) },
+  manageExtensions: () => { closePanel(); BrowserAddonUI.openAddonsMgr('addons://list/extension') },
+  findExtensions: () => open('https://addons.mozilla.org/firefox/extensions/', { inNewTab: true }),
+  lookForUpdate: () => Odyssey.lookForUpdate(),
+  installUpdate: () => Odyssey.installUpdate()
+}
+const send = (name, value) => actions[name](value)
+
+function openDevTools () {
+  const { require } = ChromeUtils.importESModule('resource://devtools/shared/loader/Loader.sys.mjs')
+  require('devtools/client/framework/devtools-browser').gDevToolsBrowser.toggleToolboxCommand(window.gBrowser, ChromeUtils.now())
+}
+
+// Firefox's own shortcuts stay. These few open Odyssey's menu instead of a part of Firefox that is not on screen.
+const INSTEAD = {
+  cmd_newNavigatorTab: newTab,
+  cmd_newNavigatorTabNoEvent: newTab,
+  'Browser:OpenLocation': () => openPanel('home'),
+  'Tools:Search': () => openPanel('home'),
+  cmd_find: () => openPanel('find'),
+  cmd_findAgain: () => (panel.mode === 'find' && panel.open && results.text ? find({ text: results.text, next: true }) : openPanel('find')),
+  cmd_findPrevious: () => (panel.mode === 'find' && panel.open && results.text ? find({ text: results.text, next: true, back: true }) : openPanel('find')),
+  'Browser:ShowAllHistory': () => openPanel('history'),
+  key_gotoHistory: () => openPanel('history'),
+  'Tools:Downloads': () => openPanel('downloads'),
+  'Browser:ShowAllBookmarks': () => openPanel('bookmarks'),
+  'Browser:SearchBookmarks': () => openPanel('home'),
+  'Browser:AddBookmarkAs': toggleBookmark,
+  viewBookmarksSidebarKb: () => openPanel('bookmarks'),
+  viewBookmarksToolbarKb: () => openPanel('bookmarks'),
+  cmd_openUnifiedExtensionsPanel: () => openPanel('extensions'),
+  'odyssey-settings': () => openPanel('settings'),
+  'odyssey-address': () => openPanel('home'),
+  'odyssey-private': () => actions.newPrivateWindow()
+}
+
+function wireKeys () {
+  window.addEventListener('command', (event) => {
+    const run = INSTEAD[event.target.id]
+    if (!run) return
+    event.stopImmediatePropagation()
+    event.preventDefault()
+    run()
+  }, true)
+  document.getElementById('key_undoCloseWindow')?.remove() // Ctrl Shift N opens a private window here, as in most browsers
+  const keys = document.createXULElement('keyset')
+  for (const [id, about] of Object.entries({ 'odyssey-private': { key: 'N', modifiers: 'accel,shift' }, 'odyssey-settings': { key: ',', modifiers: 'accel' }, 'odyssey-address': { keycode: 'VK_F6' } })) {
+    const key = document.createXULElement('key')
+    key.id = id
+    for (const [name, value] of Object.entries(about)) key.setAttribute(name, value)
+    keys.append(key)
+  }
+  document.getElementById('mainKeyset').after(keys)
+}
+
+// ---- listening ------------------------------------------------------------------------------
+
+function wireTabs () {
+  for (const name of ['TabOpen', 'TabClose', 'TabMove', 'TabAttrModified', 'TabPinned', 'TabUnpinned', 'TabShow', 'TabHide', 'SSTabRestored']) gBrowser.tabContainer.addEventListener(name, update)
+  gBrowser.tabContainer.addEventListener('TabSelect', () => {
+    if (panel.open && panel.mode === 'find') closePanel()
+    lookForBookmark()
+    update()
+  })
+  gBrowser.addProgressListener({
+    QueryInterface: ChromeUtils.generateQI(['nsIWebProgressListener', 'nsISupportsWeakReference']),
+    onLocationChange (progress, request, location, flags) {
+      if (!progress.isTopLevel) return
+      if (panel.open && panel.mode === 'find' && !(flags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT)) closePanel()
+      lookForBookmark()
+      update()
+    },
+    onStateChange: update,
+    onSecurityChange: update
+  })
+  window.addEventListener('sizemodechange', update)
+  window.addEventListener('fullscreen', update)
+  window.addEventListener('MozDOMFullscreen:Entered', closePanel)
+  window.addEventListener('deactivate', (event) => { if (event.target === window && panel.open && panel.mode !== 'find' && addressOf(gBrowser.selectedTab)) closePanel() })
+  const observe = () => lookForBookmark()
+  PlacesUtils.observers.addListener(['bookmark-added', 'bookmark-removed'], observe)
+  window.addEventListener('unload', () => PlacesUtils.observers.removeListener(['bookmark-added', 'bookmark-removed'], observe), { once: true })
+}
+
+async function wireDownloads () {
+  let next = 1
+  const ids = new Map()
+  const read = (d) => ({
+    source: d,
+    id: ids.get(d),
+    name: PathUtils.filename(d.target.path),
+    state: d.succeeded ? 'completed' : !d.stopped ? 'progressing' : d.canceled ? 'cancelled' : 'interrupted',
+    received: d.succeeded ? d.target.size || d.currentBytes : d.currentBytes,
+    total: d.hasProgress ? d.totalBytes : 0,
+    start: +d.startTime
+  })
+  const view = {
+    onDownloadAdded (d) { ids.set(d, next++); downloads.set(ids.get(d), read(d)); update() },
+    onDownloadChanged (d) {
+      const before = downloads.get(ids.get(d))
+      const now = read(d)
+      downloads.set(now.id, now)
+      if (before?.state === 'progressing' && now.state === 'completed') unseen = !(panel.open && panel.mode === 'downloads')
+      update()
+    },
+    onDownloadRemoved (d) { downloads.delete(ids.get(d)); ids.delete(d); update() }
+  }
+  const list = await Downloads.getList(privately ? Downloads.PRIVATE : Downloads.PUBLIC)
+  await list.addView(view)
+  window.addEventListener('unload', () => list.removeView(view), { once: true })
+}
+
+/** The tabs that were open in the Odyssey before this one, read by Odyssey.sys.mjs. They load when they are looked at. */
+function openWaitingTabs () {
+  const tabs = Odyssey.waitingTabs
+  if (!tabs || privately) return
+  Odyssey.waitingTabs = null
+  const empty = gBrowser.tabs.length === 1 && !addressOf(gBrowser.selectedTab) ? gBrowser.selectedTab : null
+  const made = tabs.map((t) => gBrowser.addTrustedTab(t.url, { skipAnimation: true, createLazyBrowser: true, lazyTabTitle: t.title || undefined }))
+  if (empty) { closePanel(); gBrowser.selectedTab = made[0]; gBrowser.removeTab(empty) }
+  Odyssey.waitingTabsOpened()
+}
+
+function start () {
+  const style = () => ['style.css', 'browser.css'].map((name) => h('link', { rel: 'stylesheet', href: `chrome://odyssey/content/${name}` }))
+  const bar = document.getElementById('odyssey-bar').attachShadow({ mode: 'open' })
+  const layer = float.attachShadow({ mode: 'open' })
+  const nothing = h('main', { class: 'nothing' })
+  bar.append(...style())
+  layer.append(...style(), nothing)
+  drawBar = makeBar(bar, nothing, send)
+  drawPanel = makePanel(layer, send)
+  // messages about a page (a pop-up that was stopped, for example) come under the line
+  document.getElementById('browser').before(document.getElementById('notifications-toolbar') ?? '', document.getElementById('tab-notification-deck') ?? '')
+  keepFocus()
+  wireKeys()
+  wireTabs()
+  drawBar(state())
+  delayedStartupPromise.then(async () => {
+    hangOnTheLine()
+    wireDownloads()
+    openWaitingTabs()
+    lookForBookmark()
+    await SessionStore.promiseAllWindowsRestored // the menu only opens when no tab of last time comes back
+    if (!addressOf(gBrowser.selectedTab) && !panel.open) openPanel('home')
+    root.setAttribute('odyssey-ready', 'true')
+  })
+}
+
+window.odyssey = { update, open: openPanel, openWaitingTabs }
+if (window.gBrowser) start()
+else window.addEventListener('DOMContentLoaded', start, { once: true })

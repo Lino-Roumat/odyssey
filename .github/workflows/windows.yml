@@ -1,4 +1,4 @@
-# Builds the Windows installer and tries it on a real Windows. When main has a version without a release yet,
+# Tests Odyssey, builds the Windows installer and tries it on a real Windows. When main has a version without a release yet,
 # it also publishes that release, which is where the button in the settings looks for new versions.
 name: Windows installer
 on:
@@ -10,9 +10,9 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    runs-on: windows-latest
-    timeout-minutes: 30
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -21,23 +21,73 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xdotool openbox libgtk-3-0t64 libasound2t64 libdbus-glib-1-2
+      - run: npm run build linux
+      - run: npm run test:window
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nsis
       - run: npm run pack:win
       - name: Build a newer version, only to test the update
-        shell: bash # PowerShell cuts these options at their dots
-        run: npm run pack:win -- -c.extraMetadata.version=99.0.0 -c.directories.output=dist/next
-      - run: npm run test:install
+        run: npm run pack:win
+        env:
+          ODYSSEY_VERSION: 99.0.0
       - uses: actions/upload-artifact@v7
         with:
           name: installer
           path: |
             dist/Odyssey-Setup-*.exe
-            dist/Odyssey-Setup-*.exe.blockmap
             dist/latest.yml
+          compression-level: 0
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: newer
+          path: |
+            dist/99.0.0/Odyssey-Setup-*.exe
+            dist/99.0.0/latest.yml
+          compression-level: 0
+          if-no-files-found: error
+
+  install:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: newer
+          path: dist/99.0.0
+      - run: npm run test:install
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: dist/pictures
+          if-no-files-found: ignore
 
   publish:
     if: github.event_name == 'push'
-    needs: build
+    needs: [test, install]
     runs-on: ubuntu-latest
     permissions:
       contents: write

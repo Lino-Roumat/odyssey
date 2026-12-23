@@ -2,6 +2,8 @@
 
 A quiet web browser. The website fills the window. One thin line on top shows the page name, and a click on it opens everything else.
 
+It runs on Gecko, the engine of Firefox. uBlock Origin is built in, and Firefox extensions work.
+
 ## Install it (Windows)
 
 1. Download `Odyssey-Setup` from the [newest release](https://github.com/Lino-Roumat/odyssey/releases/latest).
@@ -22,8 +24,11 @@ To update, open Settings and choose "Check for updates" at the bottom.
 | Ctrl D, Ctrl Shift O | Add a bookmark, see all bookmarks |
 | Ctrl H, Ctrl J, Ctrl , | History, downloads, settings |
 | Ctrl F, Ctrl +, Ctrl - | Find on the page, larger, smaller |
+| Ctrl Shift A | Turn extensions on or off |
 
-## Start it from the source (Windows, Mac or Linux)
+On Linux, Alt 1 to 9 goes to another tab.
+
+## Start it from the source (Windows or Linux)
 
 You need Node 22 or newer.
 
@@ -32,21 +37,43 @@ npm install
 npm start
 ```
 
-## For work on it
+## How it is made
 
-- `npm test` checks the parts that need no window.
-- `npm run test:window` starts the real browser on a virtual screen (Linux, needs `Xvfb` and `xdotool`).
-- `npm run pack:win` makes the Windows installer in `dist/`. It needs Windows, or Linux with Wine.
-- `npm run test:install` installs it and lets it update itself. It only runs on GitHub's Windows machine, because it leaves a test version behind.
+Odyssey does not build Firefox from its source, which takes hours. It takes the finished files of Firefox's long-term version, checks them, and puts its own window, name and settings in them. This takes seconds.
 
 | Folder | What is in it |
 | --- | --- |
-| `src/main` | Windows, tabs, addresses, saved data, questions from websites |
-| `src/ui` | The line on top and the menu |
+| `engine` | Which Firefox and which uBlock Origin are used, with their checksums |
+| `src/browser` | The line on top, the menu, and what they do |
+| `src/brand` | Odyssey's name and icons, in the places where Firefox has its own |
+| `src/prefs.js` | The settings Odyssey changes in Firefox |
+| `scripts` | Puts the program together, and makes the installer |
+| `installer` | The Windows installer |
 | `test` | The checks |
+
+## For work on it
+
+- `npm test` checks the parts that need no window.
+- `npm run test:window` starts the real browser on a virtual screen (Linux, needs `Xvfb`, `xdotool` and `openbox`). Run `npm run build` first.
+- `npm run pack:win` makes the Windows installer in `dist/`. It needs `makensis` (NSIS).
+- `npm run test:install` installs it and lets it update itself. It only runs on GitHub's Windows machine, because it leaves a test version behind.
+
+## Keep the engine safe
+
+Mozilla repairs security problems about every two weeks. Odyssey gets them when you put a newer Firefox in it:
+
+1. Find the newest `firefox` package with `esr` in its name on [conda-forge](https://anaconda.org/conda-forge/firefox/files), for `win-64` and `linux-64`.
+2. Put its address, checksum, version and build number in `engine/engine.json`.
+3. Publish a new version.
+
+uBlock Origin and other extensions update themselves.
 
 ## Publish a new version
 
-Change the version in `package.json` (`npm version --no-git-tag-version 0.3.0`), write `release-notes.md`, and merge that into `main`.
+Change the version in `package.json` (`npm version --no-git-tag-version 0.4.0`), write `release-notes.md`, and merge that into `main`.
 
 GitHub then builds the installer, tests it and publishes the release. Browsers that are already installed find it with the button in the settings. A merge that leaves the version as it was publishes nothing.
+
+## Whose work it is
+
+Odyssey is made from Mozilla's open source code. It is not officially associated with Mozilla or its products. See `NOTICE.md`.

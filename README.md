@@ -1,6 +1,6 @@
 # Odyssey
 
-A quiet web browser. The website fills the window. One thin line on top shows the page name, and a click on it opens everything else.
+A quiet web browser. The website fills the window. One thin line on top shows the page name, and a click on it opens everything else. A new tab shows the homepage: one large field to type in, and your websites under it.
 
 It runs on Gecko, the engine of Firefox. uBlock Origin is built in, and Firefox extensions work.
 
@@ -19,6 +19,7 @@ To update, open Settings and choose "Check for updates" at the bottom.
 | --- | --- |
 | Ctrl L or Ctrl K | Address, search and open tabs |
 | Ctrl T, Ctrl W, Ctrl Shift T | New tab, close it, open it again |
+| Alt Home | The homepage |
 | Ctrl Tab, Ctrl 1 to 9 | Go to another tab |
 | Ctrl N, Ctrl Shift N | New window, private window |
 | Ctrl D, Ctrl Shift O | Add a bookmark, see all bookmarks |
@@ -44,7 +45,7 @@ Odyssey does not build Firefox from its source, which takes hours. It takes the 
 | Folder | What is in it |
 | --- | --- |
 | `engine` | Which Firefox and which uBlock Origin are used, with their checksums |
-| `src/browser` | The line on top, the menu, and what they do |
+| `src/browser` | The line on top, the menu, the homepage, and what they do |
 | `src/brand` | Odyssey's name and icons, in the places where Firefox has its own |
 | `src/prefs.js` | The settings Odyssey changes in Firefox |
 | `scripts` | Puts the program together, and makes the installer |
@@ -70,7 +71,7 @@ uBlock Origin and other extensions update themselves.
 
 ## Publish a new version
 
-Change the version in `package.json` (`npm version --no-git-tag-version 0.4.0`), write `release-notes.md`, and merge that into `main`.
+Change the version in `package.json` (`npm version --no-git-tag-version 0.5.0`), write `release-notes.md`, and merge that into `main`.
 
 GitHub then builds the installer, tests it and publishes the release. Browsers that are already installed find it with the button in the settings. A merge that leaves the version as it was publishes nothing.
 

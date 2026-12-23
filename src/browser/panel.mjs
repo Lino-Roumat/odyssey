@@ -1,5 +1,6 @@
 // Everything that floats: the address and the tabs, the lists behind them, and find.
 import { h, icon, iconButton, picture } from './parts.mjs'
+import { followTyping } from './typing.mjs'
 
 const CTRL = navigator.platform.startsWith('Mac') ? 'Cmd' : 'Ctrl'
 
@@ -36,29 +37,10 @@ export function makePanel (root, send) {
     const list = h('div', { class: 'list' })
     const foot = h('div', { class: 'foot' })
     const star = h('span')
-    let rows = null // suggestions, once something is typed
-    let active = 0
-    let asked = 0
 
     const input = h('input', { type: 'text', 'aria-label': 'Address or search', placeholder: 'Type an address or search', spellcheck: 'false', autocomplete: 'off' })
     input.value = state.address
 
-    const run = (r, inNewTab) => {
-      if (r.kind === 'tab') send('selectTab', r.id)
-      else send('open', { url: r.url, inNewTab })
-    }
-    const mark = () => [...list.children].forEach((e, i) => { e.setAttribute('aria-selected', String(i === active)); if (i === active) e.scrollIntoView({ block: 'nearest' }) })
-
-    const NOTES = { tab: 'Open tab', bookmark: 'Bookmark', history: 'Visited' }
-    const ICONS = { go: 'globe', search: 'search', bookmark: 'star', history: 'clock' }
-    const drawRows = () => {
-      list.replaceChildren(...rows.map((r) => h('button', { class: 'item', tabindex: '-1', onclick: (e) => run(r, e.ctrlKey || e.metaKey) },
-        r.kind === 'tab' ? picture(r.icon) : icon(ICONS[r.kind]),
-        h('span', { class: 'cut' }, r.title),
-        r.site ? h('span', { class: 'cut site' }, r.site) : null,
-        h('small', {}, r.note ?? NOTES[r.kind]))))
-      mark()
-    }
     const drawTabs = () => {
       list.replaceChildren(
         h('h3', {}, 'Open tabs'),
@@ -70,33 +52,16 @@ export function makePanel (root, send) {
     }
     const update = () => {
       star.replaceChildren(state.url ? iconButton(state.bookmarked ? 'starred' : 'star', state.bookmarked ? 'Remove this bookmark' : 'Bookmark this page', () => send('toggleBookmark')) : '')
-      if (!rows) drawTabs()
+      if (!typing.on) drawTabs()
     }
 
-    input.addEventListener('input', async () => {
-      const mine = ++asked
-      if (!input.value.trim()) { rows = null; drawTabs(); return }
-      const found = await send('suggest', input.value)
-      if (mine !== asked) return
-      rows = found
-      active = 0
-      drawRows()
-    })
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault()
-        // the rows can be one letter behind fast fingers, so the first row is always read from the field itself
-        if (rows && active > 0) run(rows[active], e.altKey)
-        else if (input.value === state.address && state.url) send('open', { url: state.url })
-        else send('go', { text: input.value, inNewTab: e.altKey })
-      } else if (rows && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-        e.preventDefault()
-        active = (active + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
-        mark()
-      } else if (!rows && e.key === 'ArrowDown') {
-        e.preventDefault()
-        list.querySelector('[aria-current="true"] .open')?.focus()
-      }
+    const typing = followTyping({
+      input,
+      list,
+      send,
+      quiet: drawTabs,
+      enter: () => { if (input.value !== state.address || !state.url) return false; send('open', { url: state.url }); return true },
+      down: () => list.querySelector('[aria-current="true"] .open')?.focus()
     })
     // copying the whole address gives all of it, with https
     input.addEventListener('copy', (e) => {
@@ -218,7 +183,7 @@ export function makePanel (root, send) {
       list.replaceChildren(
         line('How it looks', 'Websites that can be dark follow it too.', pick('theme', s.theme, [['system', 'Same as computer'], ['light', 'Light'], ['dark', 'Dark']])),
         line('Search', 'Used when you type words instead of an address.', pick('engine', s.engine, s.engines.map((e) => [e.id, e.name]))),
-        line('Open the last tabs again', 'When you start the browser.', h('button', { class: 'switch', role: 'switch', 'aria-checked': String(s.restore), 'aria-label': 'Open the last tabs again', onclick: async () => { await send('set', { key: 'restore', value: !s.restore }); fill() } }, h('span'))),
+        line('Open the last tabs again', 'When you start the browser. When this is off, it starts with the homepage.', h('button', { class: 'switch', role: 'switch', 'aria-checked': String(s.restore), 'aria-label': 'Open the last tabs again', onclick: async () => { await send('set', { key: 'restore', value: !s.restore }); fill() } }, h('span'))),
         sure === true
           ? line('Clear everything?', 'You will be signed out of websites. This cannot be undone.', h('div', { class: 'actions' }, h('button', { class: 'button', onclick: () => { sure = false; fill() } }, 'Keep'), h('button', { class: 'button danger', onclick: async () => { await send('clearEverything'); sure = 'done'; fill() } }, 'Clear everything')))
           : line('History and website data', sure === 'done' ? 'Cleared.' : 'Pages you visited, sign-ins and stored files. Bookmarks stay.', h('button', { class: 'button danger', onclick: () => { sure = true; fill() } }, 'Clear')),

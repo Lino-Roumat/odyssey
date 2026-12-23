@@ -1,6 +1,7 @@
 // One window. Firefox keeps the tabs, the pages and the extensions; this puts Odyssey's line and menu in front of them.
 import { isWeb, pretty, searchUrl, site, toAddress } from './address.mjs'
 import { makeBar } from './bar.mjs'
+import { makeHome } from './home.mjs'
 import { makePanel } from './panel.mjs'
 import { h } from './parts.mjs'
 
@@ -22,10 +23,17 @@ const idOf = (tab) => { if (!tabIds.has(tab)) tabIds.set(tab, nextTab++); return
 const tabOf = (id) => gBrowser.tabs.find((t) => idOf(t) === id)
 const addressOf = (tab) => {
   const url = tab.linkedBrowser.currentURI?.spec ?? ''
+  if (url === 'about:privatebrowsing') return '' // the page Firefox puts in a new private window
   if (url !== 'about:blank') return isBlankPageURL(url) ? '' : url
   // a tab that sleeps, or has only just started, already knows where it goes
   const going = SessionStore.getLazyTabValue(tab, 'url') || tab.linkedBrowser.userTypedValue || ''
   return isWeb(going) ? going : ''
+}
+
+/** Whether the tab in front shows the homepage. An empty window that a page opened belongs to that page, and an extension can bring a homepage of its own. */
+function atHome () {
+  const browser = gBrowser.selectedBrowser
+  return started && !addressOf(gBrowser.selectedTab) && !browser.currentURI?.schemeIs('moz-extension') && !browser.browsingContext?.opener
 }
 
 let panel = { open: false, mode: 'home', turn: 0 }
@@ -33,7 +41,10 @@ let bookmarked = false
 let found = null
 let unseen = false
 const downloads = new Map()
-let drawBar, drawPanel, lists
+let drawBar, drawPanel, home
+let restored = false // the tabs of last time are in the window
+let started = false // and the one in front has its page
+let news = 0 // goes up when bookmarks or history change
 
 // ---- what is on screen ----------------------------------------------------------------
 
@@ -73,7 +84,7 @@ function panelState () {
     bookmarked,
     tabs: gBrowser.visibleTabs.map((t) => {
       const at = addressOf(t)
-      return { id: idOf(t), title: at ? t.label || pretty(at) : 'Empty tab', site: site(at), icon: t.getAttribute('image') || null, loading: t.hasAttribute('busy'), current: t === tab }
+      return { id: idOf(t), title: at ? t.label || pretty(at) : 'New tab', site: site(at), icon: (at && t.getAttribute('image')) || null, loading: t.hasAttribute('busy'), current: t === tab }
     }),
     canReopen: SessionStore.getClosedTabCountForWindow(window) > 0,
     zoom: Math.round(ZoomManager.getZoomForBrowser(gBrowser.selectedBrowser) * 100),
@@ -95,8 +106,22 @@ function update () {
     if (window.closed) return
     drawBar(state())
     drawPanel(panel.open ? panelState() : null)
+    drawHome()
     holdFocus() // the button that had it can be gone
   })
+}
+
+function drawHome () {
+  // a page of last time can still be on its way, and the homepage only shows when there is no website to look at
+  const tab = gBrowser.selectedTab
+  if (!started && restored && (addressOf(tab) || !SessionStore.isTabRestoring(tab))) {
+    started = true
+    root.setAttribute('odyssey-ready', 'true')
+  }
+  const typing = !!float.shadowRoot.activeElement?.closest('.home')
+  const here = atHome()
+  home.draw(here ? { tab: idOf(tab), private: privately, news } : null)
+  if (typing && !here) gBrowser.selectedBrowser.focus() // the website is there now
 }
 
 async function lookForBookmark () {
@@ -110,7 +135,7 @@ const float = document.getElementById('odyssey-float')
 let follow = null // extensions change their numbers without telling the window
 
 function openPanel (mode = 'home') {
-  if (document.fullscreenElement || !PAGES.includes(mode)) return
+  if (document.fullscreenElement || !PAGES.includes(mode) || (mode === 'find' && atHome())) return
   if (panel.open && panel.mode === 'find' && mode !== 'find') stopFind()
   panel = { open: true, mode, turn: panel.turn + 1 }
   if (mode === 'downloads') unseen = false
@@ -132,12 +157,19 @@ function closePanel () {
   update()
 }
 
-// Firefox gives the focus to the page when a window or a tab is new, a moment after the menu opened. Nothing behind the menu can be used, so the menu keeps it.
+// Firefox gives the focus to the page when a window or a tab is new, a moment after the menu or the homepage is there. Nothing behind them can be used, so they keep it.
 let last = null
 function holdFocus () {
   const layer = float.shadowRoot
-  if (!panel.open || panel.mode === 'find' || layer.activeElement || Services.focus.activeWindow !== window) return
-  ;(last?.isConnected ? last : layer.querySelector('.menu input') ?? layer.querySelector('.menu'))?.focus()
+  if (layer.activeElement || Services.focus.activeWindow !== window) return
+  if (panel.open) {
+    if (panel.mode !== 'find') (last?.isConnected && last.closest('.menu') ? last : layer.querySelector('.menu input') ?? layer.querySelector('.menu'))?.focus()
+    return
+  }
+  // the line at the top may have the focus here, and so may a question that Firefox asks
+  const now = document.activeElement
+  const lost = !now || now === document.body || now === root || now === gBrowser.selectedBrowser || document.getElementById('navigator-toolbox').contains(now)
+  if (lost && atHome() && !gBrowser.selectedTab.hasAttribute('busy')) home.focus()
 }
 function keepFocus () {
   const layer = float.shadowRoot
@@ -156,7 +188,7 @@ function open (url, { inNewTab = false, guessed = false, behind = false } = {}) 
   // a name typed without https is tried with https first, and with http when that does not answer
   const options = { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(), ...(guessed && { schemelessInput: Ci.nsILoadInfo.SchemelessInputTypeSchemeless }) }
   const target = guessed ? url.replace(/^https:/, 'http:') : url
-  if (inNewTab && addressOf(gBrowser.selectedTab)) openTrustedLinkIn(target, behind ? 'tabshifted' : 'tab', { ...options, relatedToCurrent: true, inBackground: behind })
+  if (behind || (inNewTab && addressOf(gBrowser.selectedTab))) openTrustedLinkIn(target, 'tab', { ...options, relatedToCurrent: true, inBackground: behind })
   else openTrustedLinkIn(target, 'current', { ...options, allowInheritPrincipal: false })
   if (!behind) gBrowser.selectedBrowser.focus()
 }
@@ -167,8 +199,15 @@ function go (text, inNewTab) {
 }
 
 function newTab () {
+  closePanel()
   gBrowser.selectedTab = gBrowser.addTrustedTab(BROWSER_NEW_TAB_URL, { skipAnimation: true })
-  openPanel('home')
+}
+
+/** The homepage has the address field already. Everywhere else it is in the menu. */
+function typeAddress () {
+  if (!atHome()) { openPanel('home'); return }
+  closePanel()
+  home.focus()
 }
 
 async function toggleBookmark () {
@@ -274,7 +313,7 @@ const actions = {
   openPanel,
   closePanel,
   go: ({ text, inNewTab }) => { if (text.trim()) go(text, inNewTab) },
-  open: ({ url, inNewTab }) => open(url, { inNewTab }),
+  open: ({ url, inNewTab, behind }) => open(url, { inNewTab, behind }),
   selectTab: (id) => { const tab = tabOf(id); closePanel(); if (tab) { gBrowser.selectedTab = tab; gBrowser.selectedBrowser.focus() } },
   closeTab: (id) => { const tab = tabOf(id); if (tab) gBrowser.removeTab(tab) },
   newTab,
@@ -285,6 +324,10 @@ const actions = {
   toggleBookmark,
   bookmarks: () => Odyssey.bookmarks(),
   removeBookmark: async (url) => { await Odyssey.removeBookmark(url); lookForBookmark() },
+  addBookmark: async ({ url, title }) => { if (!(await Odyssey.isBookmarked(url))) await Odyssey.addBookmark(url, title) },
+  homeSites: () => Odyssey.homeSites(),
+  hideSite: (name) => Odyssey.hideSite(name),
+  showSite: (name) => Odyssey.showSite(name),
   history: () => Odyssey.history(),
   forget: (url) => Odyssey.forget(url),
   showDownload: (id) => downloads.get(id)?.source.showContainingDirectory(),
@@ -316,8 +359,8 @@ function openDevTools () {
 const INSTEAD = {
   cmd_newNavigatorTab: newTab,
   cmd_newNavigatorTabNoEvent: newTab,
-  'Browser:OpenLocation': () => openPanel('home'),
-  'Tools:Search': () => openPanel('home'),
+  'Browser:OpenLocation': typeAddress,
+  'Tools:Search': typeAddress,
   cmd_find: () => openPanel('find'),
   cmd_findAgain: () => (panel.mode === 'find' && panel.open && results.text ? find({ text: results.text, next: true }) : openPanel('find')),
   cmd_findPrevious: () => (panel.mode === 'find' && panel.open && results.text ? find({ text: results.text, next: true, back: true }) : openPanel('find')),
@@ -325,13 +368,13 @@ const INSTEAD = {
   key_gotoHistory: () => openPanel('history'),
   'Tools:Downloads': () => openPanel('downloads'),
   'Browser:ShowAllBookmarks': () => openPanel('bookmarks'),
-  'Browser:SearchBookmarks': () => openPanel('home'),
+  'Browser:SearchBookmarks': typeAddress,
   'Browser:AddBookmarkAs': toggleBookmark,
   viewBookmarksSidebarKb: () => openPanel('bookmarks'),
   viewBookmarksToolbarKb: () => openPanel('bookmarks'),
   cmd_openUnifiedExtensionsPanel: () => openPanel('extensions'),
   'odyssey-settings': () => openPanel('settings'),
-  'odyssey-address': () => openPanel('home'),
+  'odyssey-address': typeAddress,
   'odyssey-private': () => actions.newPrivateWindow()
 }
 
@@ -378,9 +421,13 @@ function wireTabs () {
   window.addEventListener('fullscreen', update)
   window.addEventListener('MozDOMFullscreen:Entered', closePanel)
   window.addEventListener('deactivate', (event) => { if (event.target === window && panel.open && panel.mode !== 'find' && addressOf(gBrowser.selectedTab)) closePanel() })
-  const observe = () => lookForBookmark()
-  PlacesUtils.observers.addListener(['bookmark-added', 'bookmark-removed'], observe)
-  window.addEventListener('unload', () => PlacesUtils.observers.removeListener(['bookmark-added', 'bookmark-removed'], observe), { once: true })
+  const listen = (events, run) => {
+    PlacesUtils.observers.addListener(events, run)
+    window.addEventListener('unload', () => PlacesUtils.observers.removeListener(events, run), { once: true })
+  }
+  listen(['bookmark-added', 'bookmark-removed'], () => lookForBookmark())
+  let soon = null // many can change at once
+  listen(['bookmark-added', 'bookmark-removed', 'page-visited', 'page-removed', 'history-cleared'], () => { clearTimeout(soon); soon = setTimeout(() => { news++; update() }, 100) })
 }
 
 async function wireDownloads () {
@@ -425,10 +472,10 @@ function start () {
   const style = () => ['style.css', 'browser.css'].map((name) => h('link', { rel: 'stylesheet', href: `chrome://odyssey/content/${name}` }))
   const bar = document.getElementById('odyssey-bar').attachShadow({ mode: 'open' })
   const layer = float.attachShadow({ mode: 'open' })
-  const nothing = h('main', { class: 'nothing' })
   bar.append(...style())
-  layer.append(...style(), nothing)
-  drawBar = makeBar(bar, nothing, send)
+  layer.append(...style())
+  drawBar = makeBar(bar, send)
+  home = makeHome(layer, send)
   drawPanel = makePanel(layer, send)
   // messages about a page (a pop-up that was stopped, for example) come under the line
   document.getElementById('browser').before(document.getElementById('notifications-toolbar') ?? '', document.getElementById('tab-notification-deck') ?? '')
@@ -441,12 +488,9 @@ function start () {
     wireDownloads()
     openWaitingTabs()
     lookForBookmark()
-    // the tabs of last time can still be on their way, and the menu only opens when there is no website to look at
     await SessionStore.promiseAllWindowsRestored
-    const tab = gBrowser.selectedTab
-    if (SessionStore.isTabRestoring(tab)) await new Promise((resolve) => tab.addEventListener('SSTabRestored', resolve, { once: true }))
-    if (!addressOf(gBrowser.selectedTab) && !panel.open) openPanel('home')
-    root.setAttribute('odyssey-ready', 'true')
+    restored = true
+    update()
   })
 }
 

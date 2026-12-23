@@ -48,6 +48,6 @@ npm start
 ## Publish a new version
 
 1. Change the version in `package.json` (`npm version --no-git-tag-version 0.3.0`) and write `release-notes.md`.
-2. When that is on `main`, push a tag with the same number, such as `v0.3.0`.
+2. On GitHub, make a release with a new tag of the same number, such as `v0.3.0`, and mark it as a pre-release. Pushing the tag alone works too.
 
-GitHub then builds the installer, tests it and publishes the release. Browsers that are already installed find it with the button in the settings.
+GitHub then builds the installer, tests it, adds it to the release and makes that release the newest one. Browsers that are already installed find it with the button in the settings.

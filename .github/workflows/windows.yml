@@ -1,4 +1,4 @@
-# Builds the Windows installer and tries it on a real Windows. A tag such as v0.2.0 also publishes it as a release,
+# Builds the Windows installer and tries it on a real Windows. A tag such as v0.2.0 also puts it in the release of that name,
 # which is where the button in the settings looks for new versions.
 name: Windows installer
 on:
@@ -51,6 +51,11 @@ jobs:
         with:
           name: installer
           path: dist
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "Odyssey ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
+      - name: Put the installer in the release of this tag, and make it the newest one
+        run: |
+          gh release view "$TAG" || gh release create "$TAG" --verify-tag --draft
+          gh release upload "$TAG" dist/* --clobber
+          gh release edit "$TAG" --title "Odyssey ${TAG#v}" --notes-file release-notes.md --draft=false --prerelease=false --latest
         env:
+          TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}

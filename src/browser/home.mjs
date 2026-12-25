@@ -1,9 +1,9 @@
 // The homepage: what a tab shows while it has no website. One large field, and the person's own websites under it.
-import { h, icon, iconButton } from './parts.mjs'
-import { followTyping } from './typing.mjs'
+import { h, icon, iconButton, picture } from './parts.mjs'
+import { followTyping, walkRows } from './typing.mjs'
 
 export function makeHome (root, send) {
-  let state = null // { tab, private, news }, or null while a website is on screen
+  let state = null // { tab, private, news, others }, or null while a website is on screen. `others` are the open tabs that can be put here, beside another tab.
   let undo = null // what was just taken away: { text, run }
   const typed = new Map() // each tab keeps what was typed in it
 
@@ -14,7 +14,16 @@ export function makeHome (root, send) {
   const home = h('main', { class: 'home', 'aria-label': 'Homepage', hidden: true }, h('label', { class: 'ask' }, input), list, h('div', { class: 'sites' }, note, cells))
   root.append(home)
 
-  const typing = followTyping({ input, list, send, quiet: () => list.replaceChildren(), down: () => cells.querySelector('.open')?.focus() })
+  const drawOthers = () => {
+    const held = [...list.children].indexOf(root.activeElement)
+    list.replaceChildren(...(state?.others.length
+      ? [h('h3', {}, 'Or choose an open tab'), ...state.others.map((t) => h('button', { class: 'item', onclick: () => send('selectTab', t.id) }, picture(t.icon, t.loading), h('span', { class: 'cut' }, t.title), h('small', { class: 'cut' }, t.site)))]
+      : []))
+    if (held >= 0) (list.children[held] ?? input).focus()
+  }
+  const typing = followTyping({ input, list, send, quiet: drawOthers, down: () => (list.querySelector('.item') ?? cells.querySelector('.open'))?.focus() })
+  walkRows(list, input)
+  home.addEventListener('mousedown', () => send('useHome')) // it can be beside the tab that has the keyboard
   input.addEventListener('input', () => typed.set(state.tab, input.value))
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') typed.delete(state.tab)
@@ -70,9 +79,11 @@ export function makeHome (root, send) {
   home.addEventListener('contextmenu', (e) => { if (e.target !== input) e.preventDefault() })
 
   return {
-    draw (next) {
+    draw (next, place) {
+      for (const side of ['top', 'right', 'bottom', 'left']) home.style[side] = place?.[side] ?? ''
       if (JSON.stringify(next) === JSON.stringify(state)) return
       const other = next?.tab !== state?.tab // another tab, or a website was here
+      const sites = other || next?.news !== state?.news
       state = next
       home.hidden = !state
       if (!state) return
@@ -80,8 +91,8 @@ export function makeHome (root, send) {
         undo = null
         input.value = typed.get(state.tab) ?? ''
         typing.look()
-      }
-      fill()
+      } else if (!typing.on) drawOthers()
+      if (sites) fill()
     },
     focus () { input.focus(); input.select() }
   }

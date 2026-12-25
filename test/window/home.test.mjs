@@ -9,11 +9,11 @@ const using = (name, run, options) => test(name, { timeout: 90000 }, async () =>
   try { b = await open(options); await run(b, web.at, web) } finally { await b?.close(); web.server.closeAllConnections(); web.server.close() }
 })
 
-const homepage = (b) => until('the homepage', async () => (await b.parts('float', '.home')).length === 1)
-const website = (b) => until('no homepage', async () => (await b.parts('float', '.home')).length === 0)
-const names = async (b) => (await b.parts('float', '.cell b')).map((x) => x.text)
+const homepage = (b) => until('the homepage', async () => (await b.parts('page', '.home')).length === 1)
+const website = (b) => until('no homepage', async () => (await b.parts('page', '.home')).length === 0)
+const names = async (b) => (await b.parts('page', '.cell b')).map((x) => x.text)
 const shows = (b, ...all) => until(`the websites ${all}`, async () => { const now = await names(b); if (now.join() !== all.join()) throw new Error(now.join()); return true })
-const field = (b) => b.run((w) => { const input = w.document.getElementById('odyssey-float').shadowRoot.querySelector('.home input'); return { text: input.value, on: input.matches(':focus') } })
+const field = (b) => b.run((w) => { const input = w.document.getElementById('odyssey-page').shadowRoot.querySelector('.home input'); return { text: input.value, on: input.matches(':focus') } })
 const typedIn = (b, text) => until(`"${text}" in the field`, async () => { const now = await field(b); return now.on && now.text === text })
 /** Other websites that were visited before, as the browser remembers them. */
 const visited = (b, sites) => b.run(async (w, sites) => {
@@ -24,7 +24,7 @@ const visited = (b, sites) => b.run(async (w, sites) => {
 using('the homepage is there at the start, in a new tab and after going back, and takes what is typed', async (b, at) => {
   await homepage(b)
   assert.equal((await b.parts('float', '.panel')).length, 0)
-  assert.equal((await b.parts('float', '.home .note'))[0].text, 'The websites you visit most will appear here. Pages you mark with the star come first.')
+  assert.equal((await b.parts('page', '.home .note'))[0].text, 'The websites you visit most will appear here. Pages you mark with the star come first.')
   await typedIn(b, '')
   b.type(at)
   await typedIn(b, at)
@@ -44,10 +44,10 @@ using('the homepage is there at the start, in a new tab and after going back, an
   b.nth(2)
   await homepage(b)
   await typedIn(b, 'two wal')
-  await until('rows for it', async () => (await b.parts('float', '.home .item')).length)
+  await until('rows for it', async () => (await b.parts('page', '.home .item')).length)
   b.keys('Escape')
   await typedIn(b, '')
-  assert.equal((await b.parts('float', '.home .item')).length, 0)
+  assert.equal((await b.parts('page', '.home .item')).length, 0)
   b.keys('ctrl+w')
   await b.titled('Harbour walks')
   b.keys('alt+Home')
@@ -79,17 +79,17 @@ using('the menu opens over the homepage, and gives the keyboard back', async (b)
 using('websites that are visited often are one click away, and a star keeps them first', async (b, at) => {
   await visited(b, [['Post', 9], ['Films', 6], ['Atlas', 3], ['Once', 1]])
   await shows(b, 'Post', 'Films', 'Atlas')
-  assert.equal((await b.parts('float', '.home .note'))[0].text, 'Pages you mark with the star come first.')
-  await b.click('float', 'Bookmark Atlas')
+  assert.equal((await b.parts('page', '.home .note'))[0].text, 'Pages you mark with the star come first.')
+  await b.click('page', 'Bookmark Atlas')
   await shows(b, 'Atlas', 'Post', 'Films')
   // hide one, and take that back
-  await b.click('float', 'Hide post.example')
+  await b.click('page', 'Hide post.example')
   await shows(b, 'Atlas', 'Films')
-  await b.click('float', 'Undo')
+  await b.click('page', 'Undo')
   await shows(b, 'Atlas', 'Post', 'Films')
-  await b.click('float', 'Remove the bookmark Atlas')
+  await b.click('page', 'Remove the bookmark Atlas')
   await shows(b, 'Post', 'Films', 'Atlas')
-  await b.click('float', 'Undo')
+  await b.click('page', 'Undo')
   await shows(b, 'Atlas', 'Post', 'Films')
 
   // from the keyboard, and with the mouse
@@ -100,7 +100,7 @@ using('websites that are visited often are one click away, and a star keeps them
   await b.titled('Harbour walks')
   b.keys('ctrl+t')
   await homepage(b)
-  const walks = (await b.parts('float', '.cell .open')).find((x) => x.text.startsWith('Walks'))
+  const walks = (await b.parts('page', '.cell .open')).find((x) => x.text.startsWith('Walks'))
   b.press(walks.x, walks.y, 2)
   await b.tabs(3)
   await homepage(b) // the middle button opens it behind
@@ -112,9 +112,9 @@ using('websites that are visited often are one click away, and a star keeps them
 using('clearing everything also clears the homepage, but bookmarks stay', async (b) => {
   await visited(b, [['Post', 9], ['Films', 6], ['Atlas', 3]])
   await shows(b, 'Post', 'Films', 'Atlas')
-  await b.click('float', 'Bookmark Films')
+  await b.click('page', 'Bookmark Films')
   await shows(b, 'Films', 'Post', 'Atlas')
-  await b.click('float', 'Hide post.example')
+  await b.click('page', 'Hide post.example')
   await shows(b, 'Films', 'Atlas')
   b.keys('ctrl+comma')
   await b.click('float', 'Clear')
@@ -129,7 +129,7 @@ using('private windows show nothing of what was visited', async (b) => {
   await visited(b, [['Post', 9]])
   await shows(b, 'Post')
   b.keys('ctrl+shift+n')
-  await until('the private homepage', async () => (await b.parts('float', '.home .note'))[0]?.text === 'Pages you open here are not kept in your history.')
+  await until('the private homepage', async () => (await b.parts('page', '.home .note'))[0]?.text === 'Pages you open here are not kept in your history.')
   assert.equal(await b.title(), 'New tab')
   assert.deepEqual(await names(b), [])
   await typedIn(b, '')
@@ -142,7 +142,7 @@ using('an empty window that a website opened and filled itself is not covered', 
   await b.clickInPage('#pop')
   await b.tabs(2)
   await wait(500)
-  assert.equal((await b.parts('float', '.home')).length, 0)
+  assert.equal((await b.parts('page', '.home')).length, 0)
   assert.equal(await b.inPage(() => document.body.textContent), 'Your ticket')
 })
 
@@ -188,6 +188,6 @@ test('an extension can bring its own homepage', { timeout: 60000 }, async () => 
     await b.tabs(2)
     await until('its page', () => b.run((w) => w.gBrowser.selectedBrowser.currentURI.schemeIs('moz-extension')))
     await wait(300)
-    assert.equal((await b.parts('float', '.home')).length, 0)
+    assert.equal((await b.parts('page', '.home')).length, 0)
   } finally { await b.close() }
 })

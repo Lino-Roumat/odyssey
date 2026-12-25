@@ -1,6 +1,6 @@
 // Everything that floats: the address and the tabs, the lists behind them, and find.
 import { h, icon, iconButton, picture } from './parts.mjs'
-import { followTyping } from './typing.mjs'
+import { followTyping, walkRows } from './typing.mjs'
 
 const CTRL = navigator.platform.startsWith('Mac') ? 'Cmd' : 'Ctrl'
 
@@ -41,14 +41,22 @@ export function makePanel (root, send) {
     const input = h('input', { type: 'text', 'aria-label': 'Address or search', placeholder: 'Type an address or search', spellcheck: 'false', autocomplete: 'off' })
     input.value = state.address
 
+    // the two places a tab can also be; the small buttons show when the mouse is on the row, or when they are on
+    const tool = (name, label, on, run, disabled = false) => iconButton(name, label, run, { 'aria-pressed': String(on), 'data-tool': '', disabled })
     const drawTabs = () => {
+      const held = [...list.querySelectorAll('button')].indexOf(root.activeElement)
       list.replaceChildren(
         h('h3', {}, 'Open tabs'),
         ...state.tabs.map((t) => h('div', { class: 'item pair', 'aria-current': String(t.current), onauxclick: (e) => { if (e.button === 1) send('closeTab', t.id) } },
           h('button', { class: 'open', onclick: () => send('selectTab', t.id) }, picture(t.icon, t.loading), h('span', { class: 'cut title' }, t.title), h('span', { class: 'space' }), h('small', { class: 'cut muted' }, t.site)),
+          t.front && !t.beside ? h('span', { class: 'no-tool' }) : tool('split', t.beside ? `Take ${t.title} out of the split screen` : state.full ? 'Four tabs are the most' : `Show ${t.title} beside this tab`, t.beside, () => send('toggleBeside', t.id), !t.beside && state.full),
+          t.empty ? h('span', { class: 'no-tool' }) : tool('corner', t.corner ? `Take ${t.title} out of the corner` : `Keep ${t.title} in the corner`, t.corner, () => send('toggleCorner', t.id)),
           iconButton('close', `Close ${t.title}`, () => send('closeTab', t.id), { size: 14 }))),
         row('plus', 'New tab', () => send('newTab'), `${CTRL} T`),
+        row('split', 'Split the screen', () => send('splitScreen'), state.full ? 'Four tabs are the most' : `${CTRL} Shift L`, { disabled: state.full }),
+        row('corner', state.corner ? 'Take this tab out of the corner' : 'Keep this tab in the corner', () => { send('closePanel'); send('toggleCorner') }, `${CTRL} Shift F`, { disabled: !state.url }),
         ...(state.blocker ? [h('hr'), row('shield', state.blocker.name, () => send('openExtension', state.blocker.id), state.blocker.text)] : []))
+      if (held >= 0) list.querySelectorAll('button')[held]?.focus()
     }
     const update = () => {
       star.replaceChildren(state.url ? iconButton(state.bookmarked ? 'starred' : 'star', state.bookmarked ? 'Remove this bookmark' : 'Bookmark this page', () => send('toggleBookmark')) : '')
@@ -69,14 +77,7 @@ export function makePanel (root, send) {
       e.preventDefault()
       e.clipboardData.setData('text/plain', state.url)
     })
-    list.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-      e.preventDefault()
-      const all = [...list.querySelectorAll('.open, .item:not(.pair)')]
-      const next = all.indexOf(root.activeElement) + (e.key === 'ArrowDown' ? 1 : -1)
-      if (next < 0) input.focus()
-      else all[Math.min(next, all.length - 1)]?.focus()
-    })
+    walkRows(list, input)
 
     const quiet = (name, text, mode) => h('button', { class: 'quiet', onclick: openView(mode) }, icon(name), text)
     foot.append(quiet('star', 'Bookmarks', 'bookmarks'), quiet('clock', 'History', 'history'), quiet('save', 'Downloads', 'downloads'), quiet('puzzle', 'Extensions', 'extensions'), quiet('gear', 'Settings', 'settings'), h('span', { class: 'space' }), iconButton('more', 'More', openView('more'), { size: 18 }))

@@ -155,14 +155,21 @@ export async function open ({ folder, args = [], size = '1280x800', settings = {
     const { run } = door
     await until('the window', () => run((w) => w.document.documentElement.getAttribute('odyssey-ready') === 'true'), 30000)
     const x = (...a) => execFileSync('xdotool', a, { env, encoding: 'utf8', timeout: 10000 })
-    /** Text, place and state of the parts that match, in the line ("bar") or in the menu ("float"). */
-    const parts = (where, selector) => run((w, where, selector) => [...w.document.getElementById(`odyssey-${where}`).shadowRoot.querySelectorAll(selector)].filter((e) => e.checkVisibility()).map((e) => {
+    /** Text, place and state of the parts that match, in the line ("bar"), in the menu ("float"), on the homepage ("page"), or around a tab that shares the screen ("tab" and its name). */
+    const parts = (where, selector) => run((w, where, selector) => [...(where.startsWith('tab ')
+      ? w.document.getElementById(w.gBrowser.tabs.find((t) => t.label === where.slice(4)).linkedPanel).querySelector('.odyssey-frame')
+      : w.document.getElementById(`odyssey-${where}`))?.shadowRoot.querySelectorAll(selector) ?? []].filter((e) => e.checkVisibility()).map((e) => {
       const r = e.getBoundingClientRect()
       return { text: e.innerText.replace(/\s+/g, ' ').trim(), label: e.getAttribute('aria-label'), x: w.mozInnerScreenX + r.x + r.width / 2, y: w.mozInnerScreenY + r.y + r.height / 2, on: e.getAttribute('aria-pressed') ?? e.getAttribute('aria-expanded'), off: !!e.disabled }
     }), where, selector)
     const press = (x1, y1, button = 1) => x('mousemove', Math.round(x1) - 1, Math.round(y1), 'mousemove', Math.round(x1), Math.round(y1), 'sleep', '0.05', 'click', button)
     const b = {
       ...door, folder, log, app, ended, close, parts, press,
+      /** Holds the button down on the way, in small steps, as a hand does. */
+      drag ([x1, y1], [x2, y2]) {
+        const steps = Array.from({ length: 8 }, (_, i) => [x1 + (x2 - x1) * (i + 1) / 8, y1 + (y2 - y1) * (i + 1) / 8].map((n) => String(Math.round(n))))
+        x('mousemove', Math.round(x1), Math.round(y1), 'sleep', '0.05', 'mousedown', 1, ...steps.flatMap((to) => ['sleep', '0.03', 'mousemove', ...to]), 'sleep', '0.05', 'mouseup', 1)
+      },
       /** Real key presses, sent by the screen and not by the test, so the browser gets them as it would from a person. */
       keys: (...all) => x('key', '--delay', '30', ...all),
       /** Goes to a tab by its number: Ctrl and the number on Windows, Alt and the number on Linux. */
@@ -180,8 +187,8 @@ export async function open ({ folder, args = [], size = '1280x800', settings = {
         press(left + place[0], top + place[1])
       },
       async go (text) {
-        if (!(await parts('float', '.panel .find input, .home .ask input')).length) b.keys('ctrl+l')
-        await until('the address field', async () => run((w) => w.document.getElementById('odyssey-float').shadowRoot.activeElement?.localName === 'input'))
+        if (!(await parts('float', '.panel .find input')).length) b.keys('ctrl+l')
+        await until('the address field', async () => run((w) => ['float', 'page'].some((where) => w.document.getElementById(`odyssey-${where}`).shadowRoot.activeElement?.localName === 'input')))
         b.keys('ctrl+a')
         b.type(text)
         b.keys('Return')

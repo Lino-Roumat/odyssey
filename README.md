@@ -2,6 +2,8 @@
 
 A quiet web browser. The website fills the window. One thin line on top shows the page name, and a click on it opens everything else. A new tab shows the homepage: one large field to type in, and your websites under it.
 
+Two, three or four tabs can share the window, and one more can stay in a corner while you go on with the others.
+
 It runs on Gecko, the engine of Firefox. uBlock Origin is built in, and Firefox extensions work.
 
 ## Install it (Windows)
@@ -13,6 +15,21 @@ Windows may warn that it does not know the program, because it has no paid signa
 
 To update, open Settings and choose "Check for updates" at the bottom.
 
+## More than one tab on screen
+
+**Split screen.** Click the page name, go to the row of another tab with the mouse, and click the split sign. Do it again for a third and a fourth. "Split the screen" in the same menu makes an empty place, where you type an address or choose an open tab.
+
+- Drag the line between two tabs to change their size. A double click puts it back in the middle.
+- Drag the name of a tab onto another one, and they change places.
+- The three buttons beside the name: take it out of the split screen, show only this tab, close it.
+
+**A tab in the corner.** In the same menu, click the corner sign on the row of a tab. It stays there while you open other pages and tabs, and you can click, scroll and type in it.
+
+- Drag its name to another corner. Pull its inner sides to change its size.
+- The three buttons beside the name: take it out of the corner, show it large, close it.
+
+Both are there again after a restart.
+
 ## Keys
 
 | Keys | What they do |
@@ -21,6 +38,8 @@ To update, open Settings and choose "Check for updates" at the bottom.
 | Ctrl T, Ctrl W, Ctrl Shift T | New tab, close it, open it again |
 | Alt Home | The homepage |
 | Ctrl Tab, Ctrl 1 to 9 | Go to another tab |
+| Ctrl Shift L | Split the screen |
+| Ctrl Shift F | Keep this tab in the corner, or take it out |
 | Ctrl N, Ctrl Shift N | New window, private window |
 | Ctrl D, Ctrl Shift O | Add a bookmark, see all bookmarks |
 | Ctrl H, Ctrl J, Ctrl , | History, downloads, settings |
@@ -45,7 +64,7 @@ Odyssey does not build Firefox from its source, which takes hours. It takes the 
 | Folder | What is in it |
 | --- | --- |
 | `engine` | Which Firefox and which uBlock Origin are used, with their checksums |
-| `src/browser` | The line on top, the menu, the homepage, and what they do |
+| `src/browser` | The line on top, the menu, the homepage, the split screen, and what they do |
 | `src/brand` | Odyssey's name and icons, in the places where Firefox has its own |
 | `src/icon.svg` | The icon. `icon-small.svg` is a simpler drawing of it, for 24 pixels and less. The other icon files are made from these two |
 | `src/prefs.js` | The settings Odyssey changes in Firefox |

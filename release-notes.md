@@ -1,6 +1,6 @@
 ## Install it (Windows)
 
-1. Download `Odyssey-Setup-0.4.0.exe` below.
+1. Download `Odyssey-Setup-0.5.0.exe` below.
 2. Open it. Odyssey installs itself and starts.
 
 Windows may warn that it does not know the program, because it has no paid signature yet. Choose "More info", then "Run anyway".
@@ -9,10 +9,18 @@ If you have Odyssey already: open Settings, then "Check for updates". Your bookm
 
 ## What is new
 
-- Odyssey has a homepage. You see it in every new tab, and at the start when no tabs come back.
-- Type an address or a search in the large field.
-- Your websites are at the bottom. Pages you mark with the star come first, then the ones you visit most. You can hide any of them.
-- In a private window the homepage shows nothing of what you visited.
-- Odyssey has a new icon: an orange O behind paper waves.
+**Split screen: 2, 3 or 4 tabs at once**
 
-New since 0.3: Odyssey runs on the engine of Firefox, blocks adverts with uBlock Origin, and takes Firefox extensions.
+- Click the page name. Go to the row of another tab with the mouse, and click the split sign. Do it again for a third and a fourth.
+- Or press Ctrl Shift L. You get an empty place, where you type an address or choose an open tab.
+- Drag the line between two tabs to change their size. Drag the name of a tab onto another one to swap them.
+
+**A tab that stays in the corner**
+
+- Click the corner sign on the row of a tab, or press Ctrl Shift F.
+- It stays on top while you go to other pages and tabs. You can click, scroll and type in it.
+- Drag its name to another corner. Pull its inner sides to change its size.
+
+Both are there again when you start Odyssey the next time.
+
+New since 0.3: Odyssey runs on the engine of Firefox, blocks adverts with uBlock Origin, and takes Firefox extensions. New since 0.4: the homepage and the new icon.

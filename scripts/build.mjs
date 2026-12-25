@@ -85,6 +85,7 @@ function dressArchive (bytes) {
   edit(files, 'chrome/browser/content/browser/browser.xhtml', (text) => {
     text = before(text, '</head>\n<html:body', '  <link rel="stylesheet" href="chrome://odyssey/content/window.css" />\n  <script type="module" src="chrome://odyssey/content/window.mjs"></script>\n')
     text = before(text, '<toolbox id="navigator-toolbox"', '<html:div id="odyssey-bar"></html:div>\n')
+    text = before(text, '</tabbox>', '  <html:div id="odyssey-page"></html:div>\n  ')
     return before(text, '<html:div id="fullscreen-warning"', '<html:div id="odyssey-float"></html:div>\n')
   })
   // settings for parts of Firefox that Odyssey does not have

@@ -4,6 +4,18 @@ import { h, icon, picture } from './parts.mjs'
 const NOTES = { tab: 'Open tab', bookmark: 'Bookmark', history: 'Visited' }
 const ICONS = { go: 'globe', search: 'search', bookmark: 'star', history: 'clock' }
 
+/** The arrow keys go over the rows of a list, and from the first one back to the field. */
+export function walkRows (list, input) {
+  list.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    const all = [...list.querySelectorAll('.open, .item:not(.pair)')]
+    const next = all.indexOf(e.target.closest('.pair')?.querySelector('.open') ?? e.target) + (e.key === 'ArrowDown' ? 1 : -1)
+    if (next < 0) input.focus()
+    else all[Math.min(next, all.length - 1)]?.focus()
+  })
+}
+
 /**
  * `quiet` runs when nothing is typed any more, and fills the list with something else or with nothing.
  * `enter` can do something of its own with Enter, and then answers true. `down` is the arrow down while there are no rows.

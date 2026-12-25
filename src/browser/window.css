@@ -10,7 +10,22 @@
 /* over the website: the homepage, the menu, and find. Where none of them is, the mouse reaches the website. */
 #odyssey-float { position: fixed; inset: 32px 0 0; z-index: 10; color-scheme: light dark; pointer-events: none; }
 #odyssey-float[data-open] { pointer-events: auto; }
-#odyssey-float[data-open="find"] { inset: 32px 0 auto auto; width: min(400px, 100%); height: 60px; }
+#odyssey-float[data-open="find"] { inset: calc(32px + var(--find-top, 0px)) var(--find-right, 0) auto auto; width: min(400px, 100%); height: 60px; }
+
+/* under what floats: the homepage and the lines between tabs. It lies over the pages, and under the tab in the corner. */
+#odyssey-page { position: absolute; inset: 0; z-index: 1; color-scheme: light dark; pointer-events: none; }
+:root[inDOMFullscreen] #odyssey-page { display: none; }
+
+/* More than one tab on screen (screen.mjs). Firefox hides all but one, so the others are shown again, each in its place. */
+:root:not([inDOMFullscreen]) #tabbrowser-tabpanels > [odyssey-place] { -moz-subtree-hidden-only-visually: 0; overflow: clip; }
+#tabbrowser-tabpanels > :is([odyssey-place="beside"], [odyssey-place="corner"]) { padding-top: 28px; }
+#tabbrowser-tabpanels > [odyssey-place="corner"] { z-index: 2; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: var(--radius-l) !important; box-shadow: var(--shadow) !important; background: var(--card); }
+#tabbrowser-tabpanels > [odyssey-drop]::after { content: ""; position: absolute; inset: 0; z-index: 3; background: color-mix(in srgb, var(--link) 14%, transparent); box-shadow: inset 0 0 0 2px var(--link); }
+/* a video that fills the screen has it for itself */
+:root[inDOMFullscreen] #tabbrowser-tabpanels > [odyssey-place] { inset: 0 !important; width: auto !important; height: auto !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; }
+:root[inDOMFullscreen] .odyssey-frame { display: none; }
+.odyssey-frame { position: absolute; inset: 0; z-index: 2; container-type: size; color-scheme: light dark; pointer-events: none; }
+.odyssey-cover { position: fixed; inset: 0; z-index: 20; }
 
 #browser, #tabbrowser-tabbox, #tabbrowser-tabpanels { background: var(--bg) !important; }
 #tabbrowser-tabpanels, .browserContainer, .browserStack { border: 0 !important; border-radius: 0 !important; margin: 0 !important; box-shadow: none !important; }

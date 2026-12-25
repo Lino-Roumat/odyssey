@@ -21,15 +21,48 @@ input { -moz-user-select: text; }
 .count { flex: none; color: var(--muted); white-space: nowrap; }
 .word { padding: 0 6px; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
 
+/* a tab that shares the screen: a thin line with its name above the page. The one that has the keyboard has a dark line under its name. */
+.line { height: 28px; display: flex; align-items: center; padding: 0 4px 0 0; background: var(--bg); box-shadow: inset 0 -1px var(--line); font-size: 13px; line-height: 1.4; pointer-events: auto; }
+.label { flex: 1; min-width: 0; height: 100%; padding: 0 10px; display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.label .title { font-weight: 500; flex: 0 1 auto; }
+.label .site { flex: 0 10 auto; color: var(--muted); }
+:host([data-current]) .line { box-shadow: inset 0 -1px var(--text); }
+:host([data-current]) .label { color: var(--text); }
+.line .tools { flex: none; display: flex; }
+.line .tools .icon-button { width: 26px; height: 22px; }
+@media (hover: hover) { :host([data-kind="beside"]:not([data-current])) .line:not(:hover, :focus-within) .tools { opacity: 0; } }
+/* an empty place, while the homepage is in another one */
+.blank { position: absolute; inset: 28px 0 0; padding: clamp(24px, 11cqh, 112px) var(--gutter) 20px; display: flex; pointer-events: auto; background: var(--bg); color: color-mix(in srgb, var(--muted) 75%, var(--bg)); font: 500 clamp(min(28px, 7cqw), 4.2cqw, 56px)/1.25 var(--font-head); letter-spacing: -.03em; }
+
+/* the corner has a frame, and its two inner sides can be pulled */
+:host([data-kind="corner"]) .line { background: var(--card); }
+.side { position: absolute; pointer-events: auto; }
+.side[data-side="w"] { width: 6px; top: 0; bottom: 0; cursor: ew-resize; }
+.side[data-side="h"] { height: 6px; left: 0; right: 0; cursor: ns-resize; }
+.side[data-side="wh"] { width: 14px; height: 14px; }
+:host(:is([data-at="br"], [data-at="tr"])) .side:is([data-side="w"], [data-side="wh"]) { left: 0; }
+:host(:is([data-at="bl"], [data-at="tl"])) .side:is([data-side="w"], [data-side="wh"]) { right: 0; }
+:host(:is([data-at="br"], [data-at="bl"])) .side:is([data-side="h"], [data-side="wh"]) { top: 0; }
+:host(:is([data-at="tr"], [data-at="tl"])) .side:is([data-side="h"], [data-side="wh"]) { bottom: 0; }
+:host(:is([data-at="br"], [data-at="tl"])) .side[data-side="wh"] { cursor: nwse-resize; }
+:host(:is([data-at="bl"], [data-at="tr"])) .side[data-side="wh"] { cursor: nesw-resize; }
+
+/* the line between two tabs; it is wider than it looks, so the mouse finds it */
+.seam { position: absolute; pointer-events: auto; background: linear-gradient(var(--line), var(--line)) center no-repeat var(--bg); }
+.seam[data-way="x"] { width: 5px; background-size: 1px 100%; cursor: ew-resize; }
+.seam[data-way="y"] { height: 5px; background-size: 100% 1px; cursor: ns-resize; }
+.seam:hover { background-color: var(--soft-hover); }
+
 /* the homepage: a field as large as a title, and at the bottom the person's websites in cells that touch */
-.home { position: absolute; inset: 0; pointer-events: auto; background: var(--bg); display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-.home .ask { flex: none; padding: clamp(24px, 11vh, 112px) var(--gutter) 20px; }
-.home .ask input { display: block; width: 100%; padding: 0; border: 0; outline: 0; background: transparent; font: 500 clamp(28px, 4.2vw, 56px)/1.25 var(--font-head); letter-spacing: -.03em; }
+.home { position: absolute; inset: 0; container-type: size; pointer-events: auto; background: var(--bg); display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.home .ask { flex: none; padding: clamp(24px, 11cqh, 112px) var(--gutter) 20px; }
+.home .ask input { display: block; width: 100%; padding: 0; border: 0; outline: 0; background: transparent; font: 500 clamp(min(28px, 7cqw), 4.2cqw, 56px)/1.25 var(--font-head); letter-spacing: -.03em; }
 .home .ask ::placeholder { color: color-mix(in srgb, var(--muted) 75%, var(--bg)); }
 .home .list { flex: none; width: 50%; min-width: min(100%, 560px); padding-bottom: 20px; }
 .home .list:empty { display: none; }
 .home .list .item { height: 44px; padding: 0 var(--gutter); }
-.home .list:not(:empty) + .sites { display: none; }
+.home .list h3 { padding: 0 var(--gutter) 8px; font-size: 13px; font-weight: 400; color: var(--muted); }
+.home .list:has([aria-selected]) + .sites { display: none; }
 .home .sites { flex: none; margin-top: auto; overflow: hidden; }
 .home .note { min-height: 32px; margin: 0 var(--gutter) 12px; display: flex; align-items: center; gap: 4px; color: var(--muted); }
 .home .note:empty { display: none; }
@@ -48,7 +81,7 @@ input { -moz-user-select: text; }
 .cell .tools .icon-button { width: 28px; height: 28px; }
 .cell .tools .icon-button:hover { background: var(--soft-hover); }
 @media (hover: hover) { .cell:not(:hover, :focus-within) .tools { opacity: 0; } }
-@media (max-width: 800px) {
+@container (max-width: 800px) {
   .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cell:nth-child(2n) { border-right: 0; }
   .cell .open { height: 88px; padding-block: 14px; }
@@ -76,6 +109,9 @@ input { -moz-user-select: text; }
 .pair { padding: 0 8px 0 0; gap: 0; }
 .pair > .open { flex: 1; min-width: 0; height: 36px; padding: 0 8px 0 14px; display: flex; align-items: center; gap: 12px; }
 .pair > .icon-button { width: 28px; height: 28px; }
+.pair > .no-tool { width: 28px; flex: none; }
+.pair > [aria-pressed="true"] { color: var(--text); }
+@media (hover: hover) { .pair:not(:hover, :focus-within) > [data-tool][aria-pressed="false"] { opacity: 0; } }
 .pair small { flex: none; max-width: 45%; }
 .item[aria-current="true"] { background: var(--hover); }
 .item[aria-current="true"] .title { font-weight: 500; }

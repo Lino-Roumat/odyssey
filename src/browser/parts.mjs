@@ -15,6 +15,8 @@ const LINES = {
   globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"/>',
   code: '<path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/>',
   save: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4.5 19.5h15"/>',
+  split: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M12 4.5v15"/>',
+  corner: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path fill="currentColor" d="M12.5 12.5h4.5v3.5h-4.5z"/>',
   minimize: '<path d="M6 12h12"/>',
   maximize: '<rect x="6.5" y="6.5" width="11" height="11"/>',
   restore: '<rect x="6" y="9" width="9" height="9"/><path d="M9 9V6h9v9h-3"/>',

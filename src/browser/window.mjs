@@ -4,6 +4,7 @@ import { makeBar } from './bar.mjs'
 import { makeHome } from './home.mjs'
 import { makePanel } from './panel.mjs'
 import { h } from './parts.mjs'
+import { makeScreen } from './screen.mjs'
 
 const { BLOCKER, Odyssey } = ChromeUtils.importESModule('chrome://odyssey/content/Odyssey.sys.mjs')
 const { Downloads } = ChromeUtils.importESModule('resource://gre/modules/Downloads.sys.mjs')
@@ -35,10 +36,18 @@ const addressOf = (tab) => {
   return isWeb(going) ? going : ''
 }
 
-/** Whether the tab in front shows the homepage. An empty window that a page opened belongs to that page, and an extension can bring a homepage of its own. */
-function atHome () {
-  const browser = gBrowser.selectedBrowser
-  return started && !addressOf(gBrowser.selectedTab) && !browser.currentURI?.schemeIs('moz-extension') && !browser.browsingContext?.opener
+/** Whether a tab has no website. An empty window that a page opened belongs to that page, and an extension can bring a homepage of its own. */
+function isEmpty (tab) {
+  const browser = tab.linkedBrowser
+  return started && !addressOf(tab) && !browser.currentURI?.schemeIs('moz-extension') && !browser.browsingContext?.opener
+}
+/** Whether the homepage is what the keyboard is about. */
+const atHome = () => screen.home() === gBrowser.selectedTab
+
+/** What stands above a tab while more than one is on screen. */
+function about (tab) {
+  const url = addressOf(tab)
+  return { id: idOf(tab), title: url ? tab.label || pretty(url) : 'New tab', site: site(url), icon: (url && tab.getAttribute('image')) || null, loading: tab.hasAttribute('busy'), empty: isEmpty(tab) }
 }
 
 let panel = { open: false, mode: 'home', turn: 0 }
@@ -47,6 +56,7 @@ let found = null
 let unseen = false
 const downloads = new Map()
 let drawBar, drawPanel, home
+let screen // which tabs are on screen, and where
 let started = false // the tabs of last time are in the window
 let news = 0 // goes up when bookmarks or history change
 
@@ -86,10 +96,9 @@ function panelState () {
     address: url ? pretty(url) : '',
     url,
     bookmarked,
-    tabs: gBrowser.visibleTabs.map((t) => {
-      const at = addressOf(t)
-      return { id: idOf(t), title: at ? t.label || pretty(at) : 'New tab', site: site(at), icon: (at && t.getAttribute('image')) || null, loading: t.hasAttribute('busy'), current: t === tab }
-    }),
+    tabs: gBrowser.visibleTabs.map((t) => ({ ...about(t), current: t === tab, front: t === screen.front, beside: screen.has(t), corner: t === screen.corner })),
+    full: screen.full,
+    corner: tab === screen.corner,
     canReopen: SessionStore.getClosedTabCountForWindow(window) > 0,
     zoom: Math.round(ZoomManager.getZoomForBrowser(gBrowser.selectedBrowser) * 100),
     found,
@@ -110,16 +119,18 @@ function update () {
     if (window.closed) return
     drawBar(state())
     drawPanel(panel.open ? panelState() : null)
+    screen.draw()
     drawHome()
     holdFocus() // the button that had it can be gone
   })
 }
 
 function drawHome () {
-  const typing = !!float.shadowRoot.activeElement?.closest('.home')
-  const here = atHome()
-  home.draw(here ? { tab: idOf(gBrowser.selectedTab), private: privately, news } : null)
-  if (typing && !here) gBrowser.selectedBrowser.focus() // the website is there now
+  const typing = !!page.shadowRoot.activeElement?.closest('.home')
+  const tab = screen.home()
+  const others = tab && screen.has(tab) ? gBrowser.visibleTabs.filter((t) => !screen.has(t) && t !== screen.corner && !isEmpty(t)).map(about) : []
+  home.draw(tab ? { tab: idOf(tab), private: privately, news, others } : null, tab && screen.placeOf(tab))
+  if (typing && !atHome()) gBrowser.selectedBrowser.focus() // the website is there now
 }
 
 async function lookForBookmark () {
@@ -128,7 +139,8 @@ async function lookForBookmark () {
   if (url === addressOf(gBrowser.selectedTab)) { bookmarked = answer; update() }
 }
 
-const float = document.getElementById('odyssey-float')
+const float = document.getElementById('odyssey-float') // the menu, and find
+const page = document.getElementById('odyssey-page') // the homepage, and the lines between tabs
 
 let follow = null // extensions change their numbers without telling the window
 
@@ -138,6 +150,11 @@ function openPanel (mode = 'home') {
   panel = { open: true, mode, turn: panel.turn + 1 }
   if (mode === 'downloads') unseen = false
   float.dataset.open = mode
+  if (mode === 'find') {
+    const { top, right } = screen.placeOf(gBrowser.selectedTab)
+    float.style.setProperty('--find-top', top)
+    float.style.setProperty('--find-right', right)
+  }
   clearInterval(follow)
   if (mode === 'home' || mode === 'extensions') follow = setInterval(update, 400)
   drawPanel(panelState())
@@ -164,16 +181,18 @@ function holdFocus () {
     if (panel.mode !== 'find') (last?.isConnected && last.closest('.menu') ? last : layer.querySelector('.menu input') ?? layer.querySelector('.menu'))?.focus()
     return
   }
+  if (page.shadowRoot.activeElement) return
   // the line at the top may have the focus here, and so may a question that Firefox asks
   const now = document.activeElement
   const lost = !now || now === document.body || now === root || now === gBrowser.selectedBrowser || document.getElementById('navigator-toolbox').contains(now)
   if (lost && atHome() && !gBrowser.selectedTab.hasAttribute('busy')) home.focus()
 }
 function keepFocus () {
-  const layer = float.shadowRoot
   const back = () => requestAnimationFrame(holdFocus)
-  layer.addEventListener('focusin', (event) => { last = event.target })
-  layer.addEventListener('focusout', back)
+  for (const layer of [float.shadowRoot, page.shadowRoot]) {
+    layer.addEventListener('focusin', (event) => { last = event.target })
+    layer.addEventListener('focusout', back)
+  }
   window.addEventListener('activate', back)
 }
 
@@ -199,6 +218,34 @@ function go (text, inNewTab) {
 function newTab () {
   closePanel()
   gBrowser.selectedTab = gBrowser.addTrustedTab(BROWSER_NEW_TAB_URL, { skipAnimation: true })
+}
+
+/** One more place on the screen, with the homepage in it, where an address or an open tab can be chosen. */
+function splitScreen () {
+  closePanel()
+  if (screen.full) return
+  const tab = gBrowser.addTrustedTab(BROWSER_NEW_TAB_URL, { skipAnimation: true })
+  screen.beside(screen.front, tab)
+  gBrowser.selectedTab = tab
+}
+
+/** Puts a tab next to the one that is on screen, or takes it away from there. */
+function toggleBeside (tab) {
+  if (screen.has(tab)) screen.out(tab)
+  else screen.beside(screen.front, tab)
+}
+
+function toggleCorner (tab) {
+  if (tab === screen.corner) screen.fromCorner()
+  else screen.toCorner(tab)
+}
+
+function selectTab (tab) {
+  const empty = atHome() && screen.front
+  closePanel()
+  if (empty && screen.fill(empty, tab)) return // it was chosen for the empty place beside another tab
+  gBrowser.selectedTab = tab
+  gBrowser.selectedBrowser.focus()
 }
 
 /** The homepage has the address field already. Everywhere else it is in the menu. */
@@ -312,9 +359,14 @@ const actions = {
   closePanel,
   go: ({ text, inNewTab }) => { if (text.trim()) go(text, inNewTab) },
   open: ({ url, inNewTab, behind }) => open(url, { inNewTab, behind }),
-  selectTab: (id) => { const tab = tabOf(id); closePanel(); if (tab) { gBrowser.selectedTab = tab; gBrowser.selectedBrowser.focus() } },
+  selectTab: (id) => { const tab = tabOf(id); if (tab) selectTab(tab); else closePanel() },
   closeTab: (id) => { const tab = tabOf(id); if (tab) gBrowser.removeTab(tab) },
   newTab,
+  typeAddress,
+  splitScreen,
+  toggleBeside: (id) => { const tab = tabOf(id); if (tab) toggleBeside(tab) },
+  toggleCorner: (id) => { const tab = id ? tabOf(id) : gBrowser.selectedTab; if (tab) toggleCorner(tab) },
+  useHome: () => { const tab = screen.home(); if (tab && !tab.selected) gBrowser.selectedTab = tab },
   reopenTab: () => { closePanel(); SessionWindowUI.undoCloseTab(window) },
   newWindow: () => { closePanel(); OpenBrowserWindow() },
   newPrivateWindow: () => { closePanel(); OpenBrowserWindow({ private: true }) },
@@ -373,7 +425,11 @@ const INSTEAD = {
   cmd_openUnifiedExtensionsPanel: () => openPanel('extensions'),
   'odyssey-settings': () => openPanel('settings'),
   'odyssey-address': typeAddress,
-  'odyssey-private': () => actions.newPrivateWindow()
+  'odyssey-private': () => actions.newPrivateWindow(),
+  'odyssey-split': splitScreen,
+  'odyssey-corner': () => toggleCorner(gBrowser.selectedTab),
+  'Browser:AddTabSplitView': splitScreen,
+  'Browser:SeparateTabSplitView': () => { if (screen.has(screen.front)) screen.only(screen.front) }
 }
 
 function wireKeys () {
@@ -386,7 +442,7 @@ function wireKeys () {
   }, true)
   document.getElementById('key_undoCloseWindow')?.remove() // Ctrl Shift N opens a private window here, as in most browsers
   const keys = document.createXULElement('keyset')
-  for (const [id, about] of Object.entries({ 'odyssey-private': { key: 'N', modifiers: 'accel,shift' }, 'odyssey-settings': { key: ',', modifiers: 'accel' }, 'odyssey-address': { keycode: 'VK_F6' } })) {
+  for (const [id, about] of Object.entries({ 'odyssey-private': { key: 'N', modifiers: 'accel,shift' }, 'odyssey-settings': { key: ',', modifiers: 'accel' }, 'odyssey-address': { keycode: 'VK_F6' }, 'odyssey-split': { key: 'L', modifiers: 'accel,shift' }, 'odyssey-corner': { key: 'F', modifiers: 'accel,shift' } })) {
     const key = document.createXULElement('key')
     key.id = id
     for (const [name, value] of Object.entries(about)) key.setAttribute(name, value)
@@ -456,6 +512,14 @@ async function wireDownloads () {
   window.addEventListener('unload', () => list.removeView(view), { once: true })
 }
 
+/** Firefox offers this for a link already. It gets the name it has everywhere else here. */
+function nameSplitScreen () {
+  const item = document.getElementById('context-openlinkinsplitview')
+  if (!item) return
+  item.removeAttribute('data-l10n-id')
+  item.setAttribute('label', 'Open Link in Split Screen')
+}
+
 /** The tabs that were open in the Odyssey before this one, read by Odyssey.sys.mjs. They load when they are looked at. */
 function openWaitingTabs () {
   const tabs = Odyssey.waitingTabs
@@ -471,13 +535,15 @@ function start () {
   const style = () => ['style.css', 'browser.css'].map((name) => h('link', { rel: 'stylesheet', href: `chrome://odyssey/content/${name}` }))
   const bar = document.getElementById('odyssey-bar').attachShadow({ mode: 'open' })
   const layer = float.attachShadow({ mode: 'open' })
-  bar.append(...style())
-  layer.append(...style())
+  const under = page.attachShadow({ mode: 'open' })
+  for (const place of [bar, layer, under]) place.append(...style())
   drawBar = makeBar(bar, send)
-  home = makeHome(layer, send)
+  home = makeHome(under, send)
   drawPanel = makePanel(layer, send)
+  screen = makeScreen({ layer: under, style, about, send, changed: update })
   // messages about a page (a pop-up that was stopped, for example) come under the line
   document.getElementById('browser').before(document.getElementById('notifications-toolbar') ?? '', document.getElementById('tab-notification-deck') ?? '')
+  nameSplitScreen()
   keepFocus()
   wireKeys()
   wireTabs()
@@ -489,6 +555,7 @@ function start () {
     lookForBookmark()
     await SessionStore.promiseAllWindowsRestored // the homepage only shows when no tab of last time comes back
     started = true
+    screen.bringBack()
     update()
     root.setAttribute('odyssey-ready', 'true')
   })

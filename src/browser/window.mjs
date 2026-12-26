@@ -6,7 +6,7 @@ import { makePanel } from './panel.mjs'
 import { h } from './parts.mjs'
 import { makeScreen } from './screen.mjs'
 
-const { BLOCKER, Odyssey } = ChromeUtils.importESModule('chrome://odyssey/content/Odyssey.sys.mjs')
+const { BLOCKER, Odyssey, within } = ChromeUtils.importESModule('chrome://odyssey/content/Odyssey.sys.mjs')
 const { Downloads } = ChromeUtils.importESModule('resource://gre/modules/Downloads.sys.mjs')
 const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs')
 const { PrivateBrowsingUtils } = ChromeUtils.importESModule('resource://gre/modules/PrivateBrowsingUtils.sys.mjs')
@@ -104,7 +104,7 @@ function panelState () {
     found,
     blocker: blocker && { id: blocker.id, name: blocker.name, text: /^\d/.test(blocker.badge) ? `${blocker.badge} blocked here` : blocker.badge ? 'Reload the page to start blocking' : 'Nothing blocked here' }, // "!" is a page that was there first
     extensions,
-    updates: panel.mode === 'settings' ? { version: Odyssey.about?.version ?? '', engine: Odyssey.about?.engine ?? '', ...Odyssey.updates } : null,
+    updates: panel.mode === 'settings' ? { version: Odyssey.about?.version ?? '', engine: Odyssey.about?.engine ?? '', ...Odyssey.updates, recovery: Odyssey.recovery ? { ...Odyssey.recovery } : null } : null,
     downloads: panel.mode === 'downloads' ? [...downloads.values()].sort((a, b) => b.start - a.start).map(({ source, ...about }) => about) : null
   }
 }
@@ -396,7 +396,8 @@ const actions = {
   manageExtensions: () => { closePanel(); BrowserAddonUI.openAddonsMgr('addons://list/extension') },
   findExtensions: () => open('https://addons.mozilla.org/firefox/extensions/', { inNewTab: true }),
   lookForUpdate: () => Odyssey.lookForUpdate(),
-  installUpdate: () => Odyssey.installUpdate()
+  installUpdate: () => Odyssey.installUpdate(),
+  retryStartup: () => Odyssey.retryStartup()
 }
 const send = (name, value) => actions[name](value)
 
@@ -548,19 +549,34 @@ function start () {
   wireKeys()
   wireTabs()
   drawBar(state())
-  delayedStartupPromise.then(async () => {
-    hangOnTheLine()
-    wireDownloads()
-    openWaitingTabs()
-    lookForBookmark()
-    await SessionStore.promiseAllWindowsRestored // the homepage only shows when no tab of last time comes back
-    started = true
-    screen.bringBack()
-    update()
+  const recoverStart = (error) => {
+    Odyssey.recover(error)
+    // Keep the window usable: Settings has a clear retry action for this failure.
+    root.setAttribute('odyssey-recovery', 'true')
     root.setAttribute('odyssey-ready', 'true')
-  })
+    started = true
+    try { screen.bringBack(); update() } catch {}
+  }
+  within(delayedStartupPromise, 'startup').then(async () => {
+    try {
+      hangOnTheLine()
+      await within(wireDownloads(), 'download initialization')
+      openWaitingTabs()
+      await within(lookForBookmark(), 'bookmark check')
+      // The homepage only shows when no tab of last time comes back, and never waits forever.
+      await within(Promise.all([Odyssey.ready ?? Promise.resolve(), SessionStore.promiseAllWindowsRestored]), 'startup and window restoration')
+      started = true
+      screen.bringBack()
+      update()
+      root.setAttribute('odyssey-ready', 'true')
+      if (Odyssey.recovery) root.setAttribute('odyssey-recovery', 'true')
+      else root.removeAttribute('odyssey-recovery')
+    } catch (error) {
+      recoverStart(error)
+    }
+  }).catch(recoverStart)
 }
 
-window.odyssey = { update, open: openPanel, openWaitingTabs }
+window.odyssey = { update, open: openPanel, openWaitingTabs, refresh: update }
 if (window.gBrowser) start()
 else window.addEventListener('DOMContentLoaded', start, { once: true })

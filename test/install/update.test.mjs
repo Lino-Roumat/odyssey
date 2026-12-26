@@ -7,6 +7,7 @@ import http from 'node:http'
 import path from 'node:path'
 import test from 'node:test'
 import { ROOT, version } from '../../scripts/build.mjs'
+import { pack, writeZip } from '../../scripts/zip.mjs'
 import { site, talk, until, wait } from '../window/harness.mjs'
 
 const NEXT = '99.0.0'
@@ -185,6 +186,14 @@ test('the installed program opens websites, and updates itself with the button i
     await b.press('Dark')
     await wait(500)
     picture('settings')
+    const metadata = path.join(ROOT, 'dist', NEXT, 'latest.yml')
+    const goodMetadata = fs.readFileSync(metadata, 'utf8')
+    fs.writeFileSync(metadata, goodMetadata.replace(/^sha512: .*$/m, 'sha512: invalid'))
+    await b.press('Try again')
+    await until('the checksum problem', async () => (await b.text()).includes('did not work'), 30000)
+    assert.equal(installed(), version, 'a bad download leaves the previous version in place')
+    assert.ok(running(), 'a bad download does not close Odyssey')
+    fs.writeFileSync(metadata, goodMetadata)
     await b.press('Try again')
     await until('the new version', async () => (await b.text()).includes(`Version ${NEXT} is ready`), 120000)
     assert.ok(news.asked.includes('latest.yml'))
@@ -213,5 +222,108 @@ test('the installed program opens websites, and updates itself with the button i
   } finally {
     for (const { server } of [news, web]) { server.closeAllConnections(); server.close() }
     await stop()
+  }
+})
+
+
+test('Windows covers the homepage, split screen, corner tabs and extensions', HERE, async () => {
+  const web = await site()
+  const setup = path.join(ROOT, 'dist', `Odyssey-Setup-${version}.exe`)
+  const data = path.join(APPDATA, 'Odyssey')
+  const extension = writeZip(new Map(Object.entries({
+    'manifest.json': JSON.stringify({ manifest_version: 2, name: 'Windows walks', version: '1.0', browser_specific_settings: { gecko: { id: 'windows-walks@example.org' } }, browser_action: { default_popup: 'walks.html' } }),
+    'walks.html': '<!doctype html><title>Windows walks</title><body>3 walks'
+  }).map(([name, text]) => [name, pack(text)])))
+  let b
+  let installedNow = false
+  try {
+    if (fs.existsSync(PROGRAM)) await uninstall()
+    fs.rmSync(data, { recursive: true, force: true })
+    execFileSync(setup, ['/S'])
+    installedNow = true
+    b = await start()
+    await b.run((w, at) => {
+      const empty = w.gBrowser.selectedTab
+      w.gBrowser.addTrustedTab(`http://${at}/`, { skipAnimation: true })
+      w.gBrowser.addTrustedTab(`http://${at}/two`, { skipAnimation: true })
+      w.gBrowser.removeTab(empty)
+      w.gBrowser.selectedTab = w.gBrowser.tabs.find((tab) => tab.label === 'Second page')
+    }, web.at)
+    await until('the two local pages', () => b.run((w) => w.gBrowser.tabs.map((tab) => tab.label).sort().join() === 'Harbour walks,Second page'), 30000)
+    await b.menu('home')
+    assert.ok(await b.run((w) => !!w.document.getElementById('odyssey-page').shadowRoot.querySelector('.home')), 'the Windows homepage is present')
+
+    await b.press('Show Harbour walks beside this tab')
+    await until('the Windows split screen', () => b.run((w) => [...w.document.querySelectorAll('[odyssey-place="beside"]')].length === 2), 30000)
+    picture('windows-split')
+    await b.press('Keep Harbour walks in the corner')
+    await until('the Windows corner tab', () => b.run((w) => [...w.document.querySelectorAll('[odyssey-place="corner"]')].length === 1), 30000)
+    picture('windows-corner')
+
+    // This test extension is unsigned, as in the Linux extension test.
+    await b.run(() => Services.prefs.setBoolPref('xpinstall.signatures.required', false))
+    await b.run(async (w, base64) => {
+      const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs')
+      const file = PathUtils.join(PathUtils.tempDir, `windows-ui-${Date.now()}.xpi`)
+      await IOUtils.write(file, Uint8Array.fromBase64(base64))
+      await (await AddonManager.getInstallForFile(await IOUtils.getFile(file))).install()
+    }, extension.toString('base64'))
+    await until('the Windows extension', () => b.run(() => WebExtensionPolicy.getByID('windows-walks@example.org')?.active), 30000)
+    await b.menu('extensions')
+    await b.press('Windows walks')
+    await until('the extension popup', () => b.run((w) => [...w.document.querySelectorAll('panel')].some((panel) => panel.querySelector('.webextension-popup-browser')?.currentURI.spec.endsWith('/walks.html'))), 30000)
+    await b.menu('home')
+    assert.ok(await b.run((w) => !!w.document.getElementById('odyssey-page').shadowRoot.querySelector('.home')), 'the homepage still works with an extension')
+  } catch (error) {
+    try { picture('problem-windows-ui') } catch {}
+    throw error
+  } finally {
+    b?.end()
+    await stop()
+    if (installedNow) await uninstall().catch(() => {})
+    fs.rmSync(data, { recursive: true, force: true })
+    web.server.closeAllConnections()
+    web.server.close()
+  }
+})
+
+
+test('a failed Windows install keeps the old program and a retry cleans up', HERE, async () => {
+  const current = path.join(ROOT, 'dist', `Odyssey-Setup-${version}.exe`)
+  const next = path.join(ROOT, 'dist', NEXT, `Odyssey-Setup-${NEXT}.exe`)
+  const data = path.join(APPDATA, 'Odyssey')
+  const installDir = path.dirname(PROGRAM)
+  const blocked = path.join(installDir, 'odyssey.new')
+  const old = `${installDir}.old`
+  let installedNow = false
+  try {
+    if (fs.existsSync(PROGRAM)) await uninstall()
+    fs.rmSync(data, { recursive: true, force: true })
+    execFileSync(current, ['/S'])
+    installedNow = true
+    fs.writeFileSync(blocked, 'this file prevents the staging folder from being made')
+    fs.mkdirSync(old, { recursive: true })
+    fs.writeFileSync(path.join(old, 'stale'), 'stale update files')
+    assert.throws(() => execFileSync(current, ['/S', '--updated'])), 'the blocked staging folder must fail'
+    assert.equal(installed(), version)
+    assert.ok(fs.existsSync(PROGRAM), 'the previous executable is still in place')
+    assert.ok(!fs.existsSync(old), 'stale .old files are cleaned before staging')
+
+    const b = await start()
+    b.end()
+    await stop() // the previous version really starts
+    fs.rmSync(blocked, { recursive: true, force: true })
+    execFileSync(next, ['/S', '--updated'])
+    await until('the retry installs the new version', () => installed() === NEXT, 60000)
+    assert.ok(!fs.existsSync(old), 'a successful retry leaves no .old folder')
+  } catch (error) {
+    try { picture('problem-install-rollback') } catch {}
+    throw error
+  } finally {
+    await stop()
+    if (installedNow) await uninstall().catch(() => {})
+    fs.rmSync(data, { recursive: true, force: true })
+    fs.rmSync(blocked, { recursive: true, force: true })
+    fs.rmSync(old, { recursive: true, force: true })
   }
 })

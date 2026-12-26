@@ -79,6 +79,10 @@ Odyssey does not build Firefox from its source, which takes hours. It takes the 
 - `npm run pack:win` makes the Windows installer in `dist/`. It needs `makensis` (NSIS).
 - `npm run test:install` installs it and lets it update itself. It only runs on GitHub's Windows machine, because it leaves a test version behind.
 
+### Compatibility release lane
+
+CI uses local websites and extensions, so it does not need accounts or internet sign-ins. For a controlled real-site smoke test, a maintainer must provide a test account and a media page on Windows and Linux. Record the date, OS, sign-in result, media result and any unsupported cases in the release checklist; never put passwords or cookies in the repository. No real-site result is claimed for 0.5.1 yet.
+
 ## Keep the engine safe
 
 Mozilla repairs security problems about every two weeks. Odyssey gets them when you put a newer Firefox in it:
@@ -91,7 +95,7 @@ uBlock Origin and other extensions update themselves.
 
 ## Publish a new version
 
-Change the version in `package.json` (`npm version --no-git-tag-version 0.5.0`), write `release-notes.md`, and merge that into `main`.
+Change the version in `package.json` (`npm version --no-git-tag-version 0.5.1`), write `release-notes.md`, and merge that into `main`.
 
 GitHub then builds the installer, tests it and publishes the release. Browsers that are already installed find it with the button in the settings. A merge that leaves the version as it was publishes nothing.
 

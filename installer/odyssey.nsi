@@ -49,27 +49,42 @@ Var OpenIt
 Var Try
 
 !macro Closed UN
-; Moves the installed program out of the way. That only works when none of it is in use, so it also shows that Odyssey is closed.
+; Moves the installed program out of the way only after it closes by itself. Never kills it.
 Function ${UN}MoveAway
+  ; An interrupted attempt may have left only the previous version in .old.
+  ${IfNot} ${FileExists} "$INSTDIR\*.*"
+    ${If} ${FileExists} "$INSTDIR.old\*.*"
+      ClearErrors
+      Rename "$INSTDIR.old" "$INSTDIR"
+      ${If} ${Errors}
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Odyssey could not recover the previous version. Try again." /SD IDOK
+        SetErrorLevel 2
+        Quit
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  ; With a current program, an old backup is stale and can be removed safely.
+  ${If} ${FileExists} "$INSTDIR.old"
+    ClearErrors
+    RMDir /r "$INSTDIR.old"
+    ${If} ${Errors}
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Odyssey could not clean the old update files. Try again." /SD IDOK
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+  ${EndIf}
   StrCpy $Try 0
   ${DoWhile} ${FileExists} "$INSTDIR\*.*"
-    RMDir /r "$INSTDIR.old"
     ClearErrors
     Rename "$INSTDIR" "$INSTDIR.old"
     ${IfNot} ${Errors}
       ${ExitDo}
     ${EndIf}
-    ; an update waits ten seconds for Odyssey to close by itself. Its tabs come back even when it has to be stopped.
-    ${If} $Updated == 0
-    ${OrIf} $Try >= 20
-      nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM Odyssey.exe /FI "USERNAME eq %USERNAME%"'
-      Pop $0
-    ${EndIf}
+    ; Wait thirty seconds for the application's saved-session shutdown.
     ${If} $Try >= 60
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Odyssey is still open. Close it, then try again." /SD IDCANCEL IDRETRY +3
       SetErrorLevel 2
       Quit
-      StrCpy $Try 0
     ${EndIf}
     Sleep 500
     IntOp $Try $Try + 1
@@ -129,40 +144,77 @@ Function .onInit
 FunctionEnd
 
 Section
-  ; all files are unpacked next to the old ones first, so a computer that stops halfway keeps a program that works
-  DetailPrint "Installing"
+  ; Recover an interrupted update before staging anything new.
+  ${IfNot} ${FileExists} "$INSTDIR\*.*"
+    ${If} ${FileExists} "$INSTDIR.old\*.*"
+      ClearErrors
+      Rename "$INSTDIR.old" "$INSTDIR"
+      ${If} ${Errors}
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Odyssey could not recover the previous version. Try again." /SD IDOK
+        SetErrorLevel 2
+        Quit
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\*.*"
+    ClearErrors
+    RMDir /r "$INSTDIR.old"
+    ${If} ${Errors}
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Odyssey could not clean the old update files. Try again." /SD IDOK
+      SetErrorLevel 2
+      Quit
+    ${EndIf}
+  ${EndIf}
+
+  ; Unpack beside the current program. A failure here leaves that program untouched.
+  DetailPrint "Preparing the new version"
+  ClearErrors
   RMDir /r "$INSTDIR.new"
+  ${If} ${Errors}
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Odyssey could not clean the temporary files. Try again." /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
   SetOutPath "$INSTDIR.new"
   ClearErrors
   File /r "${FILES}/*.*"
   WriteUninstaller "$INSTDIR.new\Uninstall Odyssey.exe"
-  SetOutPath "$TEMP"
   ${If} ${Errors}
     RMDir /r "$INSTDIR.new"
     MessageBox MB_OK|MB_ICONEXCLAMATION "Odyssey could not be installed. Make sure there is 1 GB of free space, then try again." /SD IDOK
     SetErrorLevel 2
     Quit
   ${EndIf}
+  SetOutPath "$TEMP"
 
   Call MoveAway
   ClearErrors
   Rename "$INSTDIR.new" "$INSTDIR"
   ${If} ${Errors}
+    ClearErrors
     Rename "$INSTDIR.old" "$INSTDIR"
-    MessageBox MB_OK|MB_ICONEXCLAMATION "Odyssey could not be installed. The version you had is still there. Try again." /SD IDOK
+    ${If} ${Errors}
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Odyssey could not restore the previous version. Try again." /SD IDOK
+    ${Else}
+      RMDir /r "$INSTDIR.new"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Odyssey could not be installed. The version you had is still there. Try again." /SD IDOK
+    ${EndIf}
     SetErrorLevel 2
     Quit
   ${EndIf}
-  RMDir /r "$INSTDIR.old"
 
+  ClearErrors
   WriteRegStr HKCU "${TASKBAR}" "$INSTDIR" "${ID}"
+  IfErrors rollback
   !insertmacro Shortcut "$SMPROGRAMS\Odyssey.lnk"
+  ClearErrors
   ReadRegStr $R2 HKCU "${LISTED}" "DisplayVersion"
   ${If} $R2 == "" ; an update does not bring back an icon that was removed from the desktop
   ${OrIf} ${FileExists} "$DESKTOP\Odyssey.lnk"
     !insertmacro Shortcut "$DESKTOP\Odyssey.lnk"
   ${EndIf}
 
+  ClearErrors
   WriteRegStr HKCU "Software\${GUID}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${LISTED}" "DisplayName" "Odyssey"
   WriteRegStr HKCU "${LISTED}" "DisplayVersion" "${VERSION}"
@@ -174,10 +226,38 @@ Section
   WriteRegDWORD HKCU "${LISTED}" "EstimatedSize" ${SIZE}
   WriteRegDWORD HKCU "${LISTED}" "NoModify" 1
   WriteRegDWORD HKCU "${LISTED}" "NoRepair" 1
+  IfErrors rollback
 
   ; Windows keeps copies of icons. This tells it to look again, so that an update also shows a new icon.
+  ClearErrors
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  ClearErrors
+  RMDir /r "$INSTDIR.old"
+  ${If} ${Errors}
+    MessageBox MB_OK|MB_ICONINFORMATION "The new version is installed, but the old backup could not be removed."
+  ${EndIf}
+  Goto installed
 
+rollback:
+  ; Put the new files aside and restore the previous version before quitting.
+  ClearErrors
+  Rename "$INSTDIR" "$INSTDIR.new"
+  ${IfNot} ${Errors}
+    ClearErrors
+    Rename "$INSTDIR.old" "$INSTDIR"
+    ${IfNot} ${Errors}
+      RMDir /r "$INSTDIR.new"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Odyssey could not be installed. The version you had is still there. Try again." /SD IDOK
+    ${Else}
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Odyssey could not restore the previous version. Try again." /SD IDOK
+    ${EndIf}
+  ${Else}
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Odyssey could not restore the previous version. Try again." /SD IDOK
+  ${EndIf}
+  SetErrorLevel 2
+  Quit
+
+installed:
   ${If} $OpenIt == 1
     Exec '"$INSTDIR\Odyssey.exe"'
   ${EndIf}

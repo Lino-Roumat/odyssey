@@ -13,17 +13,28 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
   SessionSaver: 'resource:///modules/sessionstore/SessionSaver.sys.mjs',
   Sanitizer: 'resource:///modules/Sanitizer.sys.mjs',
-  setTimeout: 'resource://gre/modules/Timer.sys.mjs'
+  setTimeout: 'resource://gre/modules/Timer.sys.mjs',
+  clearTimeout: 'resource://gre/modules/Timer.sys.mjs'
 })
 
 export const BLOCKER = 'uBlock0@raymondhill.net'
 const { prefs } = Services
 const HAS_BOOKMARK = 'EXISTS (SELECT 1 FROM moz_bookmarks b WHERE b.fk = h.id)'
 const THEMES = { light: 0, dark: 1 }
+const STARTUP_TIMEOUT = 15000
+
+/** Gives a startup operation a deadline instead of leaving the window waiting forever. */
+export function within (promise, label, ms = STARTUP_TIMEOUT) {
+  let timer
+  const expired = new Promise((_, reject) => {
+    timer = lazy.setTimeout(() => reject(new Error(`${label} did not finish within ${ms / 1000} seconds`)), ms)
+  })
+  return Promise.race([promise, expired]).finally(() => lazy.clearTimeout(timer))
+}
 
 async function rows (sql, values = {}) {
-  const connection = await lazy.PlacesUtils.promiseDBConnection()
-  const found = await connection.executeCached(sql, values)
+  const connection = await within(lazy.PlacesUtils.promiseDBConnection(), 'Places initialization')
+  const found = await within(connection.executeCached(sql, values), 'Places query')
   return found.map((r) => ({
     url: r.getResultByName('url'),
     title: r.getResultByName('title') || '',
@@ -34,17 +45,56 @@ async function rows (sql, values = {}) {
 
 export const Odyssey = {
   about: null,
+  recovery: null,
+  startup: 0,
+  waitingTabs: null,
+  waitingTabsOpened: null,
+  tabsOpened: null,
+  oldTabsOpened: false,
 
   /** Runs once, before the first window opens. */
   start () {
     lazy.AboutNewTab.newTabURL = 'about:blank'
     this.useTheme()
-    this.blockerReady = this.openBlockerInPrivate().catch(console.error)
-    this.ready = this.prepare().catch(console.error)
+    this.beginStartup()
+  },
+
+  beginStartup () {
+    const generation = ++this.startup
+    this.recovery = null
+    for (const window of lazy.BrowserWindowTracker.orderedWindows) {
+      window.document.documentElement.removeAttribute('odyssey-recovery')
+      window.odyssey?.refresh()
+    }
+    this.blockerReady = within(this.openBlockerInPrivate(), 'ad blocker initialization')
+    this.ready = within(this.prepare(), 'startup')
+    this.blockerReady.catch((error) => this.recover(error, generation))
+    this.ready.catch((error) => this.recover(error, generation))
+  },
+
+  recover (error, generation = this.startup) {
+    if (generation !== this.startup) return
+    this.recovery = { message: error?.message || 'Odyssey could not finish starting.' }
+    for (const window of lazy.BrowserWindowTracker.orderedWindows) {
+      window.document.documentElement.setAttribute('odyssey-recovery', 'true')
+      window.odyssey?.refresh()
+    }
+  },
+
+  /** The settings menu offers this action after a failed start or migration. */
+  async retryStartup () {
+    if (this.retrying) return this.retrying
+    this.retrying = (async () => {
+      this.beginStartup()
+      try { await this.ready } catch {}
+      for (const window of lazy.BrowserWindowTracker.orderedWindows) window.odyssey?.refresh()
+    })().finally(() => { this.retrying = null })
+    return this.retrying
   },
 
   async prepare () {
-    this.about = await (await fetch('chrome://odyssey/content/version.json')).json()
+    const answer = await within(fetch('chrome://odyssey/content/version.json'), 'version information')
+    this.about = await within(answer.json(), 'version information')
     if (!prefs.getBoolPref('odyssey.imported', false)) {
       await this.importOld()
       prefs.setBoolPref('odyssey.imported', true)
@@ -55,11 +105,11 @@ export const Odyssey = {
   /** The ad blocker works in private windows too. The person can turn that off, so this is done once. */
   async openBlockerInPrivate () {
     if (prefs.getBoolPref('odyssey.blocker.private', false)) return
-    await lazy.AddonManager.readyPromise
-    const blocker = await lazy.AddonManager.getAddonByID(BLOCKER)
+    await within(lazy.AddonManager.readyPromise, 'ad blocker initialization')
+    const blocker = await within(lazy.AddonManager.getAddonByID(BLOCKER), 'ad blocker initialization')
     if (!blocker) return
-    await lazy.ExtensionPermissions.add(BLOCKER, { permissions: ['internal:privateBrowsingAllowed'], origins: [] })
-    if (blocker.isActive) await blocker.reload()
+    await within(lazy.ExtensionPermissions.add(BLOCKER, { permissions: ['internal:privateBrowsingAllowed'], origins: [] }), 'ad blocker permissions')
+    if (blocker.isActive) await within(blocker.reload(), 'ad blocker reload')
     prefs.setBoolPref('odyssey.blocker.private', true)
   },
 
@@ -140,8 +190,8 @@ export const Odyssey = {
   showSite (name) { prefs.setStringPref('odyssey.home.hidden', JSON.stringify(this.hidden.filter((x) => x !== name))) },
 
   async homeSites () {
-    const connection = await lazy.PlacesUtils.promiseDBConnection()
-    const read = async (sql) => (await connection.executeCached(sql)).map((r) => Object.fromEntries(['url', 'title', 'visits', 'rank', 'added'].map((name) => [name, r.getResultByName(name)])))
+    const connection = await within(lazy.PlacesUtils.promiseDBConnection(), 'Places initialization')
+    const read = async (sql) => (await within(connection.executeCached(sql), 'Places query')).map((r) => Object.fromEntries(['url', 'title', 'visits', 'rank', 'added'].map((name) => [name, r.getResultByName(name)])))
     const [bookmarks, history] = await Promise.all([
       read("SELECT h.url, coalesce(b.title, h.title) AS title, h.visit_count AS visits, h.frecency AS rank, b.dateAdded AS added FROM moz_bookmarks b JOIN moz_places h ON h.id = b.fk WHERE b.type = 1 AND substr(h.url, 1, 4) = 'http' GROUP BY h.id ORDER BY h.frecency DESC, b.dateAdded DESC LIMIT 20"),
       read('SELECT h.url, h.title, h.visit_count AS visits, h.frecency AS rank, 0 AS added FROM moz_places h WHERE h.hidden = 0 AND h.last_visit_date IS NOT NULL ORDER BY h.frecency DESC LIMIT 1000')
@@ -168,37 +218,53 @@ export const Odyssey = {
   async importOld () {
     const place = (name) => Services.dirsvc.get(name, Ci.nsIFile).path
     const folder = PathUtils.join(AppConstants.platform === 'win' ? place('AppData') : Services.env.get('XDG_CONFIG_HOME') || PathUtils.join(place('Home'), '.config'), 'Odyssey', 'data')
-    const read = async (name) => { try { return await IOUtils.readJSON(PathUtils.join(folder, `${name}.json`)) } catch { return null } }
+    const read = async (name) => {
+      const file = PathUtils.join(folder, `${name}.json`)
+      if (!await within(IOUtils.exists(file), 'old data')) return null
+      return within(IOUtils.readJSON(file), `old ${name} data`)
+    }
     const list = (x) => (Array.isArray(x) ? x : [])
+    const mark = (key) => { prefs.setBoolPref(key, true); prefs.savePrefFile(null) }
 
     const settings = await read('settings')
     if (settings) for (const key of ['theme', 'engine', 'restore']) this.set(key, settings[key])
 
     const tabs = settings?.restore !== false ? list(await read('windows')).flatMap((w) => list(w?.tabs)).filter((t) => isWeb(t?.url)) : []
-    let opened = null
-    if (tabs.length) {
-      await Promise.race([this.blockerReady, new Promise((resolve) => lazy.setTimeout(resolve, 5000))])
-      // the first window opens them, now or when it is there
-      opened = new Promise((resolve) => { this.waitingTabsOpened = resolve })
-      this.waitingTabs = tabs
+    if (tabs.length && !prefs.getBoolPref('odyssey.imported.tabs', false) && !this.oldTabsOpened) {
+      await within(this.blockerReady, 'old tabs')
+      // Reuse the promise and list after a retry: a window may already have opened them.
+      if (!this.tabsOpened) {
+        this.tabsOpened = new Promise((resolve) => { this.waitingTabsOpened = resolve })
+        this.waitingTabs = tabs
+      }
       lazy.BrowserWindowTracker.getTopWindow({ private: false })?.odyssey?.openWaitingTabs()
+      await within(this.tabsOpened, 'old tabs')
+      this.oldTabsOpened = true
+      mark('odyssey.imported.tabs')
+      // Save the session before a later import step can fail.
+      await within(lazy.SessionSaver.run(), 'session saving')
     }
 
-    // on its first start Firefox empties the bookmarks once more, so wait until it is done
-    await new Promise((resolve) => {
-      const topic = 'places-browser-init-complete'
-      const done = () => { Services.obs.removeObserver(done, topic); resolve() }
+    // On its first start Firefox empties the bookmarks once more, so wait until it is done.
+    const topic = 'places-browser-init-complete'
+    let done
+    const ready = new Promise((resolve) => {
+      done = () => { Services.obs.removeObserver(done, topic); resolve() }
       Services.obs.addObserver(done, topic)
-      lazy.PlacesBrowserStartup.notifyIfInitializationComplete() // the message comes at once when it is done already
+      lazy.PlacesBrowserStartup.notifyIfInitializationComplete()
     })
-    for (const { url, title } of list(await read('bookmarks')).reverse()) {
-      if (isWeb(url) && !(await this.isBookmarked(url))) await this.addBookmark(url, title)
-    }
-    const pages = list(await read('history')).filter((x) => isWeb(x?.url) && Number.isFinite(x.last)).map((x) => ({ url: x.url, title: x.title || undefined, visits: [{ date: new Date(Math.min(x.last, Date.now())) }] }))
-    if (pages.length) await lazy.PlacesUtils.history.insertMany(pages)
+    try { await within(ready, 'Places initialization') } finally { if (done) Services.obs.removeObserver(done, topic) }
 
-    // Firefox writes down which tabs are open only now and then. Until these are, they are not brought over yet.
-    if (opened) { await opened; await lazy.SessionSaver.run() }
+    for (const { url, title } of list(await read('bookmarks')).reverse()) {
+      if (!isWeb(url)) continue
+      const found = await within(lazy.PlacesUtils.bookmarks.fetch({ url }), 'bookmark check')
+      if (!found) await within(this.addBookmark(url, title), 'bookmark import')
+    }
+    if (!prefs.getBoolPref('odyssey.imported.history', false)) {
+      const pages = list(await read('history')).filter((x) => isWeb(x?.url) && Number.isFinite(x.last)).map((x) => ({ url: x.url, title: x.title || undefined, visits: [{ date: new Date(Math.min(x.last, Date.now())) }] }))
+      if (pages.length) await within(lazy.PlacesUtils.history.insertMany(pages), 'history import')
+      mark('odyssey.imported.history')
+    }
   },
 
   // ---- new versions ------------------------------------------------------------------
@@ -215,7 +281,10 @@ export const Odyssey = {
   async lookForUpdate () {
     if (!['idle', 'newest', 'failed'].includes(this.updates.step)) return
     this.toUpdate('looking')
+    const folder = PathUtils.join(PathUtils.tempDir, 'odyssey-update')
     try {
+      // A retry starts with a clean temporary folder, never with a partial download.
+      await within(IOUtils.remove(folder, { recursive: true, ignoreMissing: true }), 'update cleanup')
       const from = prefs.getStringPref('odyssey.update.url')
       const news = await this.get(`${from}latest.yml`)
       const read = (name) => new RegExp(`^${name}: *['"]?([^'"\\s]+)`, 'm').exec(new TextDecoder().decode(news))?.[1] ?? ''
@@ -226,39 +295,50 @@ export const Odyssey = {
       const bytes = await this.get(from + name, (percent) => { if (percent !== this.updates.percent) this.toUpdate('getting', { next, percent }) })
       const digest = new Uint8Array(await crypto.subtle.digest('SHA-512', bytes))
       if (digest.toBase64() !== sha512) throw new Error('The new version is not the file that was published')
-      this.installer = PathUtils.join(PathUtils.tempDir, 'odyssey-update', name)
-      await IOUtils.makeDirectory(PathUtils.parent(this.installer), { ignoreExisting: true })
-      await IOUtils.write(this.installer, bytes)
+      this.installer = PathUtils.join(folder, name)
+      await within(IOUtils.makeDirectory(folder, { ignoreExisting: true }), 'update cleanup')
+      await within(IOUtils.write(this.installer, bytes), 'update cleanup')
       this.toUpdate('ready', { next })
     } catch (error) {
+      await within(IOUtils.remove(folder, { recursive: true, ignoreMissing: true }), 'update cleanup').catch(() => {})
       console.error(error)
-      this.toUpdate('failed')
+      this.toUpdate('failed', { next: this.updates.next, message: error.message })
     }
   },
 
   async get (url, tell = () => {}) {
-    const answer = await fetch(url, { cache: 'no-store' })
-    if (!answer.ok) throw new Error(`${url} answered ${answer.status}`)
-    const size = Number(answer.headers.get('content-length'))
-    const parts = []
-    let done = 0
-    for await (const part of answer.body) {
-      parts.push(part)
-      done += part.length
-      if (size) tell(Math.floor(done / size * 100))
-    }
-    return new Uint8Array(await new Blob(parts).arrayBuffer())
+    return within((async () => {
+      const answer = await fetch(url, { cache: 'no-store' })
+      if (!answer.ok) throw new Error(`${url} answered ${answer.status}`)
+      const size = Number(answer.headers.get('content-length'))
+      const parts = []
+      let done = 0
+      for await (const part of answer.body) {
+        parts.push(part)
+        done += part.length
+        if (size) tell(Math.floor(done / size * 100))
+      }
+      return new Uint8Array(await new Blob(parts).arrayBuffer())
+    })(), 'download', 120000)
   },
 
-  /** Lets the installer take over: it waits until this browser is closed, and opens the new one. */
-  installUpdate () {
+  /** Saves the session, lets the installer wait, and closes gracefully; the old program stays if starting fails. */
+  async installUpdate () {
     if (this.updates.step !== 'ready') return
-    const program = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile)
-    program.initWithPath(this.installer)
-    const run = Cc['@mozilla.org/process/util;1'].createInstance(Ci.nsIProcess)
-    run.init(program)
-    const words = ['--updated', '--force-run']
-    run.runwAsync(words, words.length)
-    Services.startup.quit(Ci.nsIAppStartup.eForceQuit)
+    try {
+      await within(lazy.SessionSaver.run(), 'session saving', 30000)
+      const program = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile)
+      program.initWithPath(this.installer)
+      const run = Cc['@mozilla.org/process/util;1'].createInstance(Ci.nsIProcess)
+      run.init(program)
+      const words = ['--updated', '--force-run']
+      run.runwAsync(words, words.length)
+      this.toUpdate('installing', { next: this.updates.next })
+      // eAttemptQuit lets Firefox save and close its windows instead of force-killing the process.
+      Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit)
+    } catch (error) {
+      console.error(error)
+      this.toUpdate('failed', { next: this.updates.next, message: 'The update could not start. The version you had is still here. Try again.' })
+    }
   }
 }

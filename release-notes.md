@@ -1,6 +1,6 @@
 ## Install it (Windows)
 
-1. Download `Odyssey-Setup-0.5.0.exe` below.
+1. Download `Odyssey-Setup-0.5.1.exe` below.
 2. Open it. Odyssey installs itself and starts.
 
 Windows may warn that it does not know the program, because it has no paid signature yet. Choose "More info", then "Run anyway".
@@ -8,6 +8,12 @@ Windows may warn that it does not know the program, because it has no paid signa
 If you have Odyssey already: open Settings, then "Check for updates". Your bookmarks, history, open tabs and settings come along. You sign in to websites once more.
 
 ## What is new
+
+**0.5.1 stabilization**
+
+- Updates save open tabs and downloads, close gracefully, and keep the previous version if installation fails.
+- Startup and old-data import have deadlines and a **Retry startup** action in Settings.
+- Windows checks cover the homepage, split screen, corner tabs, extensions and update recovery.
 
 **Split screen: 2, 3 or 4 tabs at once**
 

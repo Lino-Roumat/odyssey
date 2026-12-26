@@ -170,11 +170,12 @@ export function makePanel (root, send) {
         newest: 'This is the newest version.',
         getting: `Getting version ${next}, ${percent}%.`,
         ready: `Version ${next} is ready. Odyssey closes for a moment, then opens again.`,
-        failed: 'That did not work. Check your internet connection, then try again.'
+        installing: 'Installing the new version. Your tabs and downloads are being saved.',
+        failed: `That did not work. ${state.updates.message ?? 'Check your internet connection, then try again.'}`
       }[step]
-      renew.textContent = { ready: 'Restart and update', failed: 'Try again' }[step] ?? 'Check for updates'
+      renew.textContent = { ready: 'Restart and update', failed: 'Try again', installing: 'Installing' }[step] ?? 'Check for updates'
       renew.classList.toggle('main', step === 'ready')
-      renew.disabled = ['off', 'looking', 'getting'].includes(step)
+      renew.disabled = ['off', 'looking', 'getting', 'installing'].includes(step)
     }
     const origin = h('p', { class: 'origin' }, `Made from Mozilla’s open source code (${state.updates.engine}). Not officially associated with Mozilla or its products.`)
     let sure = false
@@ -189,6 +190,7 @@ export function makePanel (root, send) {
           ? line('Clear everything?', 'You will be signed out of websites. This cannot be undone.', h('div', { class: 'actions' }, h('button', { class: 'button', onclick: () => { sure = false; fill() } }, 'Keep'), h('button', { class: 'button danger', onclick: async () => { await send('clearEverything'); sure = 'done'; fill() } }, 'Clear everything')))
           : line('History and website data', sure === 'done' ? 'Cleared.' : 'Pages you visited, sign-ins and stored files. Bookmarks stay.', h('button', { class: 'button danger', onclick: () => { sure = true; fill() } }, 'Clear')),
         line('Passwords, languages and more', 'All the other settings, on a page of their own.', h('button', { class: 'button', onclick: () => send('moreSettings') }, 'Open')),
+        ...(state.updates.recovery ? [line('Startup needs attention', state.updates.recovery.message, h('button', { class: 'button', onclick: async () => { await send('retryStartup'); fill() } }, 'Retry startup'))] : []),
         about,
         origin)
       if (held >= 0) (list.querySelectorAll('button')[held] ?? list.querySelector('.button')).focus()
